@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-cleaner"
+version = "1.2.0"
+description = "Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code. Multi-language static analyzer with taint tracking, AI-generated-code checks, SARIF output and an LLM fix loop."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.9"
+authors = [
+    { name = "Michael L. McKnight (ML Innovations Research Lab)" },
+    { name = "Korg (AI assistant, Grok Bot)" },
+]
+keywords = ["static-analysis", "security", "sast", "linter", "sarif", "taint-analysis", "llm", "code-quality"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Security",
+]
+# The core analyzer has no third-party dependencies.
+dependencies = []
+
+[project.optional-dependencies]
+# full JavaScript AST (otherwise a pattern-based JS analyzer is used)
+js = ["esprima>=4.0.1"]
+# full Java AST (otherwise a pattern-based Java analyzer is used)
+java = ["javalang>=0.13.0"]
+# tree-sitter ASTs for C#, C++, Go, Ruby, Rust, SQL (+ JavaScript taint tracking).
+# Python 3.9 only gets tree-sitter 0.23 (grammar ABI <= 14), so newer grammar releases are capped
+# there: tree-sitter-rust >= 0.23.3 and tree-sitter-sql >= 0.3.8 use ABI 15, and the Python 3.9
+# wheels of tree-sitter-c-sharp >= 0.23.5 fail to import. An unusable grammar is skipped at runtime
+# (pattern-based fallback) and reported by `code-cleaner version`.
+treesitter = [
+    "tree-sitter>=0.23",
+    "tree-sitter-c-sharp>=0.23; python_version >= '3.10'",
+    "tree-sitter-c-sharp>=0.23,<=0.23.1; python_version < '3.10'",
+    "tree-sitter-cpp>=0.23",
+    "tree-sitter-go>=0.23",
+    "tree-sitter-ruby>=0.23",
+    "tree-sitter-rust>=0.23; python_version >= '3.10'",
+    "tree-sitter-rust>=0.23,<=0.23.2; python_version < '3.10'",
+    "tree-sitter-sql>=0.3; python_version >= '3.10'",
+    "tree-sitter-sql>=0.3,<0.3.8; python_version < '3.10'",
+    "tree-sitter-javascript>=0.23",
+]
+# The OpenAI-compatible provider of the fix loop uses only the standard library (urllib);
+# the extra exists so `pip install "code-cleaner[llm]"` is a stable name.
+llm = []
+all = ["code-cleaner[js,java,treesitter,llm]"]
+
+[project.scripts]
+code-cleaner = "code_cleaner.cli:main"
+
+[project.urls]
+# Replace YOUR-GITHUB-USER after creating the GitHub repository.
+Homepage = "https://github.com/YOUR-GITHUB-USER/code-cleaner"
+Documentation = "https://github.com/YOUR-GITHUB-USER/code-cleaner/tree/main/docs"
+Issues = "https://github.com/YOUR-GITHUB-USER/code-cleaner/issues"
+Changelog = "https://github.com/YOUR-GITHUB-USER/code-cleaner/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["code_cleaner", "code_cleaner.core", "code_cleaner.languages"]

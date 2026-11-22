@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code. If you use Code Cleaner in your work, please cite it as below."
+title: "Code Cleaner"
+abstract: >-
+  Multi-language static analyzer (Python, JavaScript, Java, C#, C++, SQL, Go, Ruby, Rust, HTML)
+  with security rules, taint tracking, checks for typical AI-generated-code mistakes,
+  SARIF/JSON output and an LLM fix loop.
+type: software
+version: "1.2.0"
+license: Apache-2.0
+authors:
+  - given-names: "Michael L."
+    family-names: "McKnight"
+    affiliation: "ML Innovations Research Lab"
+  - name: "Korg (AI assistant, Grok Bot)"
+keywords:
+  - static analysis
+  - code quality
+  - security
+  - taint analysis
+  - SARIF
+  - AI-generated code

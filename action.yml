@@ -1,0 +1,92 @@
+name: "Code Cleaner"
+description: "Multi-language static analysis with taint tracking and AI-mistake checks; SARIF for GitHub code scanning."
+author: "Michael L. McKnight, Korg (AI assistant, Grok Bot)"
+branding:
+  icon: "check-circle"
+  color: "green"
+
+inputs:
+  paths:
+    description: "Files or folders to analyze (space-separated)."
+    required: false
+    default: "."
+  format:
+    description: "Report format: sarif, json or text."
+    required: false
+    default: "sarif"
+  output:
+    description: "Report file to write."
+    required: false
+    default: "code-cleaner.sarif"
+  fail-on:
+    description: "Fail when a finding is at or above this severity: critical, high, medium, low, info or none."
+    required: false
+    default: "high"
+  min-score:
+    description: "Fail when a file's quality score (0-100) is below this value. Empty = no score gate."
+    required: false
+    default: ""
+  extras:
+    description: "Optional dependencies to install: all, treesitter, js, java, or empty for none."
+    required: false
+    default: "all"
+  python-version:
+    description: "Python version used to run Code Cleaner."
+    required: false
+    default: "3.12"
+  args:
+    description: "Extra arguments for 'code-cleaner analyze', split on spaces (e.g. --exclude tests/* --no-ai-checks). Quotes are not interpreted."
+    required: false
+    default: ""
+
+outputs:
+  report:
+    description: "Path of the report file."
+    value: ${{ steps.analyze.outputs.report }}
+  exit-code:
+    description: "Exit code of code-cleaner (0 = passed, 1 = gate failed, 2 = usage error)."
+    value: ${{ steps.analyze.outputs.exit-code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install Code Cleaner
+      shell: bash
+      env:
+        CC_EXTRAS: ${{ inputs.extras }}
+        CC_SRC: ${{ github.action_path }}
+      run: |
+        if [ -n "$CC_EXTRAS" ]; then
+          python -m pip install --disable-pip-version-check "${CC_SRC}[${CC_EXTRAS}]"
+        else
+          python -m pip install --disable-pip-version-check "${CC_SRC}"
+        fi
+        code-cleaner version
+
+    - name: Analyze
+      id: analyze
+      shell: bash
+      env:
+        CC_PATHS: ${{ inputs.paths }}
+        CC_FORMAT: ${{ inputs.format }}
+        CC_OUTPUT: ${{ inputs.output }}
+        CC_FAIL_ON: ${{ inputs.fail-on }}
+        CC_MIN_SCORE: ${{ inputs.min-score }}
+        CC_ARGS: ${{ inputs.args }}
+      run: |
+        set +e
+        cmd=(code-cleaner analyze)
+        read -r -a paths <<< "$CC_PATHS"
+        cmd+=("${paths[@]}" --format "$CC_FORMAT" --output "$CC_OUTPUT" --fail-on "$CC_FAIL_ON")
+        if [ -n "$CC_MIN_SCORE" ]; then cmd+=(--min-score "$CC_MIN_SCORE"); fi
+        if [ -n "$CC_ARGS" ]; then read -r -a extra <<< "$CC_ARGS"; cmd+=("${extra[@]}"); fi
+        "${cmd[@]}"
+        code=$?
+        echo "report=$CC_OUTPUT" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit $code

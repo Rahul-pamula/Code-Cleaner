@@ -1,0 +1,43 @@
+# Example: scan the repository with Code Cleaner and upload the results to GitHub code scanning.
+# Copy this file into another repository and replace `uses: ./` with
+# `uses: YOUR-GITHUB-USER/code-cleaner@v1.2.0`.
+name: Code Cleaner code scanning
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"      # weekly, Monday 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # upload SARIF to code scanning
+      actions: read            # needed by upload-sarif on private repositories
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Code Cleaner
+        id: cc
+        uses: ./
+        with:
+          paths: .
+          format: sarif
+          output: code-cleaner.sarif
+          fail-on: critical
+          # the test fixtures and the fix-loop demo are deliberately vulnerable
+          args: --exclude tests/* --exclude examples/*
+
+      - name: Upload SARIF to GitHub code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: code-cleaner.sarif
+          category: code-cleaner

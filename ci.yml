@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }} (${{ matrix.install }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+        install: [bare, all]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install (${{ matrix.install }})
+        env:
+          INSTALL: ${{ matrix.install }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ "$INSTALL" = "all" ]; then
+            python -m pip install ".[all]"
+          else
+            python -m pip install .
+          fi
+          code-cleaner version
+
+      - name: Unit, v1.2 and repository tests
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Fallback path (tree-sitter disabled)
+        if: matrix.install == 'all'
+        env:
+          CODE_CLEANER_NO_TREESITTER: "1"
+        run: python -m unittest tests.test_code_cleaner tests.test_v12
+
+      - name: All-languages smoke test
+        run: python tests/test_all_languages.py
+
+      - name: Stress suite
+        run: python tests/stress_test_suite.py
+
+      - name: Self-analysis (gate on CRITICAL)
+        run: |
+          code-cleaner analyze code_cleaner scripts --fail-on critical
+          code-cleaner analyze . --exclude 'tests/*' --exclude 'examples/*' --format sarif -o self.sarif
+
+      - name: Fix loop (offline mock provider)
+        run: |
+          code-cleaner fix examples/fixdemo/app.py --provider mock --max-iterations 3 -o fixed.py --report fix.json
+          python -c "import json; d = json.load(open('fix.json')); assert d['passed'], d; print(d['score_history'])"
+
+      - name: Upload self-analysis SARIF
+        if: always() && matrix.python-version == '3.12' && matrix.install == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-analysis-sarif
+          path: self.sarif
+          if-no-files-found: ignore
+
+  action:
+    name: Composite action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run this repository's action on its own examples
+        id: cc
+        uses: ./
+        with:
+          paths: examples
+          format: json
+          output: example-report.json
+          fail-on: none
+      - name: Check the report
+        env:
+          REPORT: ${{ steps.cc.outputs.report }}
+          CODE: ${{ steps.cc.outputs.exit-code }}
+        run: |
+          test "$CODE" = "0"
+          python -c "import json, os; d = json.load(open(os.environ['REPORT'])); assert d['files'], d; print(len(d['files']), 'file(s)')"

@@ -1,0 +1,18 @@
+# pre-commit hook definitions (https://pre-commit.com).
+# Use in your project's .pre-commit-config.yaml - see docs/integrations.md.
+- id: code-cleaner
+  name: code-cleaner
+  description: Static analysis (security, taint tracking, AI-mistake checks); fails on HIGH or worse.
+  entry: code-cleaner analyze
+  args: ["--fail-on", "high"]
+  language: python
+  types_or: [python, javascript, java, c#, c++, c, sql, go, ruby, rust, html]
+  require_serial: false
+- id: code-cleaner-strict
+  name: code-cleaner (strict)
+  description: Like code-cleaner, but also fails on MEDIUM findings.
+  entry: code-cleaner analyze
+  args: ["--fail-on", "medium"]
+  language: python
+  types_or: [python, javascript, java, c#, c++, c, sql, go, ruby, rust, html]
+  require_serial: false
