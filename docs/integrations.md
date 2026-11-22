@@ -41,7 +41,7 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: YOUR-GITHUB-USER/code-cleaner@v1.2.0
         with:
           paths: src

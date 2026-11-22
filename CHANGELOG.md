@@ -8,6 +8,10 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ---
 
+## Unreleased
+
+- CI: dropped Python 3.9 (GitHub's Ubuntu 26.04 runners no longer provide it; Python 3.9 reached end of life in Oct 2025). Minimum supported version is now Python 3.10. Updated actions/checkout to v5 and actions/setup-python to v6 (Node 24).
+
 ## v1.2.0: open-source repository release (November 2026)
 
 Same analyzer as the v1.2.0 feature release below, packaged as a public GitHub repository.

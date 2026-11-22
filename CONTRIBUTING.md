@@ -20,7 +20,7 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[all]"
 ```
 
-Python 3.9 is the oldest supported version; do not use syntax or stdlib features newer than 3.9
+Python 3.10 is the oldest supported version; do not use syntax or stdlib features newer than 3.10
 (for example `match`, `X | Y` type unions at runtime, or `tomllib` without a fallback).
 
 ## Running the tests
@@ -34,7 +34,7 @@ code-cleaner analyze code_cleaner scripts --fail-on critical    # self-analysis 
 ```
 
 Run the unit tests both with and without the extras when you touch a parser path
-(`pip install .` in a second virtualenv gives the stdlib-only setup). CI runs Python 3.9-3.13, each
+(`pip install .` in a second virtualenv gives the stdlib-only setup). CI runs Python 3.10-3.13, each
 with a bare and an `[all]` install.
 
 ## Making changes

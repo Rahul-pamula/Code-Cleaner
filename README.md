@@ -7,7 +7,7 @@ v1.0 January 16, 2026 · v1.1 fix release · v1.2 November 2026
 
 [![CI](https://github.com/YOUR-GITHUB-USER/code-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-GITHUB-USER/code-cleaner/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-![Python 3.9-3.13](https://img.shields.io/badge/python-3.9--3.13-blue.svg)
+![Python 3.10-3.13](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
 ![SARIF 2.1.0](https://img.shields.io/badge/output-SARIF_2.1.0-green.svg)
 
 > Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code.
@@ -47,7 +47,7 @@ command, and gives LLMs machine-readable feedback so they can fix their own outp
 
 ## Install (from a clone)
 
-Python 3.9 or newer.
+Python 3.10 or newer.
 
 ```bash
 git clone https://github.com/YOUR-GITHUB-USER/code-cleaner.git
@@ -147,7 +147,7 @@ code-cleaner analyze src/ --fail-on high --min-score 80
 GitHub Action (from this repository):
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v5
 - uses: YOUR-GITHUB-USER/code-cleaner@v1.2.0
   with:
     paths: src

@@ -22,7 +22,7 @@ jobs:
       security-events: write   # upload SARIF to code scanning
       actions: read            # needed by upload-sarif on private repositories
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Code Cleaner
         id: cc
