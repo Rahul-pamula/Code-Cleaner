@@ -1,7 +1,7 @@
 # CHANGELOG
 
 **ML Innovations - M. L. McKnight**  
-ml.innovation.research.lab@gmail.com | 662-295-2269  
+ml.innovations.research.lab@gmail.com | 662-295-2269  
 Pheba, Mississippi
 
 Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history/v1.0-review-findings.md`](docs/history/v1.0-review-findings.md).

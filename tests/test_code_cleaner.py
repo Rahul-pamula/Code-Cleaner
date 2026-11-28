@@ -1,7 +1,7 @@
 """
 Code Cleaner v1.1 - Regression & Behaviour Test Suite
 ML Innovations - M. L. McKnight
-ml.innovation.research.lab@gmail.com | 662-295-2269
+ml.innovations.research.lab@gmail.com | 662-295-2269
 Pheba, Mississippi
 January 2026
 Co-author: Korg (AI assistant, Grok Bot) - code review, bug fixes, v1.1/v1.2 engineering
@@ -725,7 +725,7 @@ class TestAPI(Base):
     def test_contact_headers_untouched(self):
         pkg = ROOT / 'code_cleaner'
         for f in list(pkg.glob('languages/*_analyzer.py')) + list(pkg.glob('languages/*_parser.py')):
-            self.assertIn('ml.innovation.research.lab@gmail.com | 662-295-2269', f.read_text()[:400], f.name)
+            self.assertIn('ml.innovations.research.lab@gmail.com | 662-295-2269', f.read_text()[:400], f.name)
 
     def test_no_hardcoded_home_paths_I1(self):
         for f in (ROOT / 'code_cleaner').rglob('*.py'):

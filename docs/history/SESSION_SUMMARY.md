@@ -1,6 +1,6 @@
 # CODE CLEANER - SESSION SUMMARY
 ML Innovations - M. L. McKnight
-ml.innovation.research.lab@gmail.com | 662-295-2269
+ml.innovations.research.lab@gmail.com | 662-295-2269
 Pheba, Mississippi
 January 16, 2026
 
@@ -246,7 +246,7 @@ User quote: "I am so happy this has FINALLY been accomplished after so much time
 
 **M. L. McKnight**
 **Company:** ML Innovations
-**Email:** ml.innovation.research.lab@gmail.com
+**Email:** ml.innovations.research.lab@gmail.com
 **Phone:** 662-295-2269
 **Location:** Pheba, Mississippi
 
