@@ -5,29 +5,81 @@ ml.innovations.research.lab@gmail.com | 662-295-2269
 Pheba, Mississippi  
 v1.0 January 16, 2026 · v1.1 fix release · v1.2 November 2026
 
-[![CI](https://github.com/YOUR-GITHUB-USER/code-cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-GITHUB-USER/code-cleaner/actions/workflows/ci.yml)
+[![CI](https://github.com/ZodiacDog/Code-Cleaner/actions/workflows/ci.yml/badge.svg)](https://github.com/ZodiacDog/Code-Cleaner/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ZodiacDog/Code-Cleaner?sort=semver)](https://github.com/ZodiacDog/Code-Cleaner/releases)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 ![Python 3.10-3.13](https://img.shields.io/badge/python-3.10--3.13-blue.svg)
 ![SARIF 2.1.0](https://img.shields.io/badge/output-SARIF_2.1.0-green.svg)
+![Core dependencies: 0](https://img.shields.io/badge/core_dependencies-0-brightgreen.svg)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+
+### Catch the bugs AI-written code leaves behind, in 10 languages, with one command.
+
+Hallucinated imports, hardcoded API keys, `eval()` on user input, shell commands built from strings,
+bare `except:` blocks, leftover debug prints. Code Cleaner finds them in Python, JavaScript, Java, C#,
+C++, SQL, Go, Ruby, Rust and HTML, gives every file a quality score and a security grade, writes SARIF
+for GitHub code scanning, and can fail your CI build before the bad code ships. The core is pure Python
+standard library: no third-party dependencies, no account, no server, works offline.
 
 > Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code.
 
-Code Cleaner is a static analyzer for 10 languages (Python, JavaScript, Java, C#, C++, SQL, Go, Ruby,
-Rust, HTML). It finds security holes, logic and performance problems, and the typical mistakes of
-AI-generated code. Each finding has a line, a severity, a stable rule id and a suggested fix. Every
-file gets a size-adjusted **quality score** (0-100) and a **security grade** (A-F). It can write
-SARIF for GitHub code scanning, gate a CI build, and drive an LLM in a loop until the code passes.
+![Code Cleaner flags 11 issues in a messy file, fails the CI gate with exit code 1, then passes the cleaned file with exit code 0](https://raw.githubusercontent.com/ZodiacDog/Code-Cleaner/main/docs/assets/demo.gif)
 
-The core has **no third-party dependencies**. Real parsers (tree-sitter, esprima, javalang) are
-optional extras and add precision when they are installed.
+## Try it in 30 seconds
 
-## Why
+```bash
+pip install "git+https://github.com/ZodiacDog/Code-Cleaner"       # core, standard library only
+code-cleaner analyze your_project/
+```
 
-Linters check style, and big SAST suites are heavy to set up for small projects. A lot of code is now
-written or pasted from LLMs, and it fails in its own ways: imports of packages that don't exist,
-`# your code here` placeholders, leaked API keys, user input passed straight to `os.system`.
-Code Cleaner targets that gap. It installs with `pip`, runs offline, covers 10 languages with one
-command, and gives LLMs machine-readable feedback so they can fix their own output.
+Want full parsers for every language (tree-sitter, esprima, javalang)?
+
+```bash
+pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner"
+```
+
+Code Cleaner is not on PyPI yet; installing from GitHub is the supported way for now.
+
+## Before and after
+
+[`examples/before_after/messy.py`](examples/before_after/messy.py) is a short file with the kind of
+mistakes that show up in rushed or AI-generated code. This is the real, unedited output
+(Code Cleaner 1.2.1, Python 3.13):
+
+```
+$ code-cleaner analyze examples/before_after/messy.py --fail-on high
+examples/before_after/messy.py [python] quality 27.7/100, security F (25), 11 issue(s)
+      4  HIGH     ai-hallucinated-import             Import 'requests_helper_utils' is not in the standard library, not installed, not a local module and not declared in the project's dependencies (possible hallucinated package)
+      6  HIGH     security/hardcoded-api-key         Hardcoded API key
+      9  LOW      architecture/function-missing-docstring Function 'get_user' missing docstring
+     14  LOW      architecture/function-missing-docstring Function 'backup' missing docstring
+     15  LOW      ai-todo-comment                    TODO comment left in code
+     16  CRITICAL security/os-command-execution      OS command execution (os.system)
+     19  LOW      architecture/function-missing-docstring Function 'calc' missing docstring
+     21  CRITICAL security/dangerous-use-of-eval     Dangerous use of eval()
+     22  MEDIUM   logic/bare-clause-catches-all-exceptions Bare 'except' clause catches all exceptions
+     26  LOW      architecture/function-missing-docstring Function 'handler' missing docstring
+     28  LOW      ai-debug-print                     Leftover debug print
+code-cleaner: gate failed: examples/before_after/messy.py: 4 finding(s) at or above high
+$ echo $?
+1
+```
+
+[`examples/before_after/clean.py`](examples/before_after/clean.py) is the same code with those findings
+fixed by hand (environment variable instead of the key, `subprocess.run` with an argument list,
+`ast.literal_eval`, specific exceptions, docstrings, a parameterized SQL query):
+
+```
+$ code-cleaner analyze examples/before_after/clean.py --fail-on high
+examples/before_after/clean.py [python] quality 100.0/100, security A (100), 0 issue(s)
+$ echo $?
+0
+```
+
+Honest note: the string-built SQL query in `messy.py` is **not** reported, because the user input
+reaches it through a function call and taint tracking currently stays inside one function (see
+[Limitations](#limitations) and the [roadmap](#roadmap)). The same query with the `input()` in the same
+function is reported as CRITICAL `taint-sql-injection`.
 
 ## Features
 
@@ -45,13 +97,26 @@ command, and gives LLMs machine-readable feedback so they can fix their own outp
 - **Integrations**: GitHub Action, pre-commit hook, code-scanning workflow. See [docs/integrations.md](docs/integrations.md).
 - **Stable rule ids** for every finding; all of them are listed in [docs/rules.md](docs/rules.md).
 
-## Install (from a clone)
+## Why
+
+Linters check style, and big SAST suites are heavy to set up for small projects. A lot of code is now
+written or pasted from LLMs, and it fails in its own ways: imports of packages that don't exist,
+`# your code here` placeholders, leaked API keys, user input passed straight to `os.system`.
+Code Cleaner targets that gap. It installs with `pip`, runs offline, covers 10 languages with one
+command, and gives LLMs machine-readable feedback so they can fix their own output.
+
+## Install
 
 Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USER/code-cleaner.git
-cd code-cleaner
+# straight from GitHub
+pip install "git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
+pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
+
+# or from a clone
+git clone https://github.com/ZodiacDog/Code-Cleaner.git
+cd Code-Cleaner
 python -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install .                  # core only, standard library
 pip install ".[all]"           # + tree-sitter grammars, esprima, javalang
@@ -61,9 +126,7 @@ code-cleaner version           # shows which optional components were found
 
 Extras: `[treesitter]` tree-sitter + 7 grammars · `[js]` esprima · `[java]` javalang ·
 `[llm]` (no dependencies; the LLM client uses the standard library) · `[all]` everything.
-
-On Python 3.9 the `[treesitter]` extra installs older grammar releases that work with tree-sitter 0.23
-(the newest grammars need Python 3.10+). `code-cleaner version` lists any installed grammar it cannot use.
+`code-cleaner version` lists any installed grammar it cannot use.
 
 Without installing: run `python -m code_cleaner ...` from the repository root.
 
@@ -148,7 +211,7 @@ GitHub Action (from this repository):
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: YOUR-GITHUB-USER/code-cleaner@v1.2.0
+- uses: ZodiacDog/Code-Cleaner@v1.2.1
   with:
     paths: src
     fail-on: high
@@ -162,8 +225,8 @@ pre-commit (`.pre-commit-config.yaml` in your project):
 
 ```yaml
 repos:
-  - repo: https://github.com/YOUR-GITHUB-USER/code-cleaner
-    rev: v1.2.0
+  - repo: https://github.com/ZodiacDog/Code-Cleaner
+    rev: v1.2.1
     hooks:
       - id: code-cleaner          # fails on HIGH or worse; use code-cleaner-strict for MEDIUM
 ```
@@ -290,6 +353,36 @@ Worked examples in [docs/scoring.md](docs/scoring.md).
   LLM output quality depends on the model; always review fixes.
 - Not a replacement for a full SAST suite, a type checker or code review.
 
+## Roadmap
+
+Ideas and known gaps, roughly in priority order. None of these exist yet; each one links to an open
+issue where help is welcome.
+
+- **Cross-function taint tracking** for Python, so input passed into a helper function still reaches
+  the SQL, shell and `eval` sinks inside it (the gap shown in the before/after demo above).
+- **Inline suppressions** such as `# code-cleaner: ignore[rule-id]` for a single line.
+- **Project configuration** read from `[tool.code-cleaner]` in `pyproject.toml`, so teams don't repeat
+  CLI flags.
+- **TypeScript** (`.ts`, `.tsx`) support, probably through the tree-sitter TypeScript grammar.
+- **Taint tracking for Java.**
+- **A PyPI release**, so `pip install` works without the GitHub URL.
+
+Have another idea? Start a thread in [Discussions](https://github.com/ZodiacDog/Code-Cleaner/discussions).
+
+## Contributing
+
+New contributors are very welcome. Good places to start:
+
+- issues labeled [`good first issue`](https://github.com/ZodiacDog/Code-Cleaner/labels/good%20first%20issue)
+  and [`help wanted`](https://github.com/ZodiacDog/Code-Cleaner/labels/help%20wanted);
+- a **false positive or missed finding**: open an issue with the smallest input that shows it, which is
+  one of the most useful reports for a static analyzer;
+- questions and ideas in [Discussions](https://github.com/ZodiacDog/Code-Cleaner/discussions).
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, tests and rule policy, and the
+[Code of Conduct](CODE_OF_CONDUCT.md). If Code Cleaner caught something real for you, a ⭐ helps other
+people find it.
+
 ## Documentation
 
 | | |
@@ -302,6 +395,7 @@ Worked examples in [docs/scoring.md](docs/scoring.md).
 | [docs/integrations.md](docs/integrations.md) | CI, GitHub code scanning, GitHub Action, pre-commit |
 | [docs/adding-a-language.md](docs/adding-a-language.md) | How to add a language |
 | [docs/test-results.md](docs/test-results.md) | Test results and benchmarks from real runs |
+| [examples/](examples/) | The before/after demo and the fix-loop demo app |
 | [docs/history/](docs/history/) | v1.0 project logs and the v1.0 review |
 
 ## Development
@@ -315,12 +409,12 @@ python tests/benchmark.py                         # timings
 python scripts/gen_rules_doc.py                   # regenerate docs/rules.md after changing rules
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY.md).
+Security reports: [SECURITY.md](SECURITY.md) (email, not public issues).
 
 ## Credits
 
-- **Michael L. McKnight** (ML Innovations Research Lab): creator and primary author.
-- **Korg** (AI assistant, Grok Bot): code review, bug fixes, v1.1/v1.2 engineering.
+- **Michael L. McKnight / ML Innovations Research Lab**: creator and primary author.
+- **Korg** (AI assistant, Grok Bot): contributor (code review, bug fixes, v1.1/v1.2 engineering, repository and launch work).
 
 See [AUTHORS.md](AUTHORS.md). To cite Code Cleaner, use [CITATION.cff](CITATION.cff)
 (GitHub shows a "Cite this repository" button for it).
