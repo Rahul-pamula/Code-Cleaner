@@ -355,16 +355,15 @@ Worked examples in [docs/scoring.md](docs/scoring.md).
 
 ## Roadmap
 
-Ideas and known gaps, roughly in priority order. None of these exist yet; each one links to an open
-issue where help is welcome.
+Ideas and known gaps, roughly in priority order. None of these exist yet; help is welcome on all of them.
 
 - **Cross-function taint tracking** for Python, so input passed into a helper function still reaches
-  the SQL, shell and `eval` sinks inside it (the gap shown in the before/after demo above).
-- **Inline suppressions** such as `# code-cleaner: ignore[rule-id]` for a single line.
+  the SQL, shell and `eval` sinks inside it (the gap shown in the before/after demo above). [#1](https://github.com/ZodiacDog/Code-Cleaner/issues/1)
+- **Inline suppressions** such as `# code-cleaner: ignore[rule-id]` for a single line. [#2](https://github.com/ZodiacDog/Code-Cleaner/issues/2)
 - **Project configuration** read from `[tool.code-cleaner]` in `pyproject.toml`, so teams don't repeat
-  CLI flags.
-- **TypeScript** (`.ts`, `.tsx`) support, probably through the tree-sitter TypeScript grammar.
-- **Taint tracking for Java.**
+  CLI flags. [#3](https://github.com/ZodiacDog/Code-Cleaner/issues/3)
+- **TypeScript** (`.ts`, `.tsx`) support, probably through the tree-sitter TypeScript grammar. [#4](https://github.com/ZodiacDog/Code-Cleaner/issues/4)
+- **Taint tracking for Java.** [#6](https://github.com/ZodiacDog/Code-Cleaner/issues/6)
 - **A PyPI release**, so `pip install` works without the GitHub URL.
 
 Have another idea? Start a thread in [Discussions](https://github.com/ZodiacDog/Code-Cleaner/discussions).
