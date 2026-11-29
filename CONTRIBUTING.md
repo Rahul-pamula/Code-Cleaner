@@ -4,9 +4,18 @@ Thanks for helping! Bug reports, false-positive/false-negative reports, new rule
 documentation fixes are all welcome. By taking part you agree to follow the
 [Code of Conduct](CODE_OF_CONDUCT.md).
 
+## Where to start
+
+- Issues labeled [`good first issue`](https://github.com/ZodiacDog/Code-Cleaner/labels/good%20first%20issue)
+  are small and well scoped; [`help wanted`](https://github.com/ZodiacDog/Code-Cleaner/labels/help%20wanted)
+  issues are bigger pieces of the [roadmap](README.md#roadmap). Comment on an issue before starting so
+  work is not duplicated.
+- Questions and ideas go to [Discussions](https://github.com/ZodiacDog/Code-Cleaner/discussions).
+
 ## Reporting
 
-- **Bugs, false positives, missed findings:** open an issue with the bug template. Include the
+- **Bugs:** open an issue with the bug template. **False positives and missed findings:** use the
+  "False positive or missed finding" form. Include the
   smallest input that shows the problem, the command you ran, and `code-cleaner version` output.
 - **Security vulnerabilities in Code Cleaner itself:** do not open an issue; see [SECURITY.md](SECURITY.md).
 - **Ideas:** open an issue with the feature template before writing a large change.
@@ -14,8 +23,8 @@ documentation fixes are all welcome. By taking part you agree to follow the
 ## Development setup
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USER/code-cleaner.git
-cd code-cleaner
+git clone https://github.com/ZodiacDog/Code-Cleaner.git
+cd Code-Cleaner
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[all]"
 ```

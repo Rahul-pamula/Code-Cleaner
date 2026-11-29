@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: A crash, a wrong result, a false positive or a missed finding
+about: A crash, an error message or a wrong result (use the "False positive or missed finding" form for those)
 title: "[bug] "
 labels: bug
 assignees: ""

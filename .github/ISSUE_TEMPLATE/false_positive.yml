@@ -1,0 +1,50 @@
+name: False positive or missed finding
+description: Code Cleaner reported something that is fine, or missed a real problem.
+title: "[FP/FN] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      options:
+        - False positive (reported, but the code is fine)
+        - False negative (a real problem was not reported)
+        - Wrong severity or message
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule id
+      description: The rule id from the report (for example `security/dangerous-use-of-eval`), if there is one.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [Python, JavaScript, Java, "C#", "C++ / C", Go, Ruby, Rust, SQL, HTML]
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Smallest input that shows it
+      description: Please remove anything private. A few lines are ideal.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Command and output
+      description: The command you ran and what Code Cleaner printed.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: "`code-cleaner version` output"
+      render: text
+    validations:
+      required: true

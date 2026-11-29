@@ -11,17 +11,15 @@
 
 **Please do not open a public issue for security problems.**
 
-Report them privately through GitHub's private vulnerability reporting: open the repository's
-**Security** tab, then **Report a vulnerability** (see GitHub's guide
-[Privately reporting a security vulnerability](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)).
-Please include:
+Report them privately by email to **ml.innovations.research.lab@gmail.com** with the subject
+`Code Cleaner security`. Please include:
 
 - the Code Cleaner version (`code-cleaner version`) and Python version;
 - a minimal input file or command that reproduces the problem;
 - the impact you expect (for example code execution, denial of service, or a leaked secret).
 
-The maintainers will acknowledge the report, investigate, and coordinate a fix and disclosure
-with you through the advisory.
+The maintainer will acknowledge the report, investigate, and agree on a fix and a disclosure date
+with you by email. Credit in the release notes is offered unless you prefer to stay anonymous.
 
 ## Scope
 
