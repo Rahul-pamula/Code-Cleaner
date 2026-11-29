@@ -10,7 +10,24 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ## Unreleased
 
+Nothing yet.
+
+## v1.2.1 (November 28, 2026)
+
+No analyzer changes: findings, rule ids and scores are the same as v1.2.0.
+
+- **Python 3.10+ is now required** (`requires-python = ">=3.10"`).
 - CI: dropped Python 3.9 (GitHub's Ubuntu 26.04 runners no longer provide it; Python 3.9 reached end of life in Oct 2025). Minimum supported version is now Python 3.10. Updated actions/checkout to v5 and actions/setup-python to v6 (Node 24).
+- Contact email corrected to ml.innovations.research.lab@gmail.com.
+- Repository links: replaced the `YOUR-GITHUB-USER` placeholders with `ZodiacDog/Code-Cleaner` in the
+  README, `pyproject.toml` project URLs, CONTRIBUTING and the integration docs; examples now pin `v1.2.1`.
+- README: a before/after demo (`examples/before_after/`, real output) with a terminal recording
+  (`docs/assets/demo.gif`), install from GitHub, roadmap and contributing sections.
+- Added `docs/test-results.md` (it was linked but missing).
+- Community: SECURITY.md now asks for reports by email; a "False positive or missed finding" issue form;
+  links to Discussions; a social preview image (`.github/social-preview.png`).
+- Packaging: more PyPI keywords, a `Repository` URL, and `.github/workflows/publish.yml` (PyPI trusted
+  publishing on release, inactive until set up; see the comments in the file).
 
 ## v1.2.0: open-source repository release (November 2026)
 
