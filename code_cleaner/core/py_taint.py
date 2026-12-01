@@ -12,12 +12,14 @@ Each function is its own scope; module-level code is one more scope.
 """
 
 import ast
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from .base import Issue, IssueSeverity, IssueCategory
 from .ts_engine import TAINT_KINDS, taint_issue, merge_taint
 
 Taint = Tuple[str, int, bool]      # (label, line, local source?)
+Trace = List[Dict[str, Any]]
+SummaryEntry = Tuple[Optional[int], Optional[str], str, str, str, int]
 
 
 def dotted(node: ast.AST) -> str:
@@ -114,8 +116,13 @@ def _name_key(node: ast.AST) -> Optional[str]:
 class PyTaint:
     def __init__(self, tree: ast.AST):
         self.tree = tree
-        self.findings: List[Tuple[str, str, int, Taint]] = []    # (kind, sink name, line, taint)
-        self._seen = set()
+        self.findings: List[Tuple[str, str, int, Taint, Optional[Trace]]] = []
+        self._seen: Set[Tuple[str, int]] = set()
+        self._module_funcs: Dict[str, ast.AST] = {}
+        self._class_methods: Dict[ast.ClassDef, Dict[str, ast.AST]] = {}
+        self._nested_funcs: Dict[ast.AST, Dict[str, ast.AST]] = {}
+        self._all_funcs: List[Tuple[ast.AST, Optional[ast.ClassDef]]] = []
+        self._summaries: Dict[ast.AST, List[SummaryEntry]] = {}
 
     # ---- expression taint ----
     def source_of(self, node: ast.AST) -> Optional[Taint]:
@@ -224,29 +231,111 @@ class PyTaint:
                 out[a] = (f"request parameter '{a}'", fn.lineno, False)
         return out
 
-    def run(self) -> None:
-        scopes = [(self.tree, {})]
-        # module scope first, then every function with the module's final env as closure env
-        module_env = self._run_scope(self.tree, {})
-        stack = [(self.tree, module_env)]
+    def _index_functions(self) -> None:
+        """Index module functions, class methods, and nested functions for one-level call resolution."""
+        stack: List[Tuple[ast.AST, Optional[ast.AST], Optional[ast.ClassDef]]] = [
+            (child, None, None) for child in ast.iter_child_nodes(self.tree)
+        ]
         while stack:
-            parent, env = stack.pop()
-            for node in ast.iter_child_nodes(parent):
-                self._collect_functions(node, env, stack)
+            node, enc_fn, enc_cls = stack.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._all_funcs.append((node, enc_cls))
+                if enc_fn is not None:
+                    self._nested_funcs.setdefault(enc_fn, {})[node.name] = node
+                elif enc_cls is not None:
+                    self._class_methods.setdefault(enc_cls, {})[node.name] = node
+                else:
+                    self._module_funcs[node.name] = node
+                for child in node.body:
+                    stack.append((child, node, enc_cls))
+            elif isinstance(node, ast.ClassDef):
+                for child in node.body:
+                    stack.append((child, enc_fn, node))
+            elif not isinstance(node, ast.Lambda):
+                for child in ast.iter_child_nodes(node):
+                    stack.append((child, enc_fn, enc_cls))
 
-    def _collect_functions(self, node, env, stack):
-        todo = [node]
+    def _param_specs(
+        self, fn: ast.AST, enc_cls: Optional[ast.ClassDef]
+    ) -> List[Tuple[Optional[int], Optional[str], str]]:
+        """Return (pos_index, kw_name, param_name) tuples for parameters of `fn`."""
+        is_method = enc_cls is not None and not any(
+            dotted(d.func if isinstance(d, ast.Call) else d) == 'staticmethod'
+            for d in fn.decorator_list
+        )
+        posonly = [a.arg for a in fn.args.posonlyargs]
+        reg_args = [a.arg for a in fn.args.args]
+        kwonly = [a.arg for a in fn.args.kwonlyargs]
+        pos_all = posonly + reg_args
+        skip_first = is_method and bool(pos_all) and pos_all[0] in ('self', 'cls')
+        call_pos = pos_all[1:] if skip_first else pos_all
+        offset = 1 if skip_first else 0
+        specs: List[Tuple[Optional[int], Optional[str], str]] = [
+            (idx, None if (idx + offset) < len(posonly) else p, p)
+            for idx, p in enumerate(call_pos)
+        ]
+        specs.extend((None, p, p) for p in kwonly)
+        return specs
+
+    def _compute_summaries(self) -> None:
+        """Compute one-level parameter->sink summaries for each function in the file."""
+        for fn, enc_cls in self._all_funcs:
+            used_names = {
+                n.id for n in self._own(fn)
+                if isinstance(n, ast.Name) and isinstance(getattr(n, 'ctx', None), ast.Load)
+            }
+            if not used_names:
+                continue
+            entries: List[SummaryEntry] = []
+            for pos_idx, kw_name, p in self._param_specs(fn, enc_cls):
+                if p not in used_names:
+                    continue
+                marker = f'__param__:{p}'
+                local_findings: List[Tuple[str, str, int, Taint, Optional[Trace]]] = []
+                self._run_scope(fn, {p: (marker, fn.lineno, False)}, sink_collector=local_findings)
+                entries.extend(
+                    (pos_idx, kw_name, p, kind, sink_name, sink_line)
+                    for kind, sink_name, sink_line, t, _ in local_findings
+                    if t[0] == marker
+                )
+            if entries:
+                self._summaries[fn] = entries
+
+    def run(self) -> None:
+        self._index_functions()
+        self._compute_summaries()
+        # module scope first, then every function with the module's final env as closure env
+        module_env = self._run_scope(
+            self.tree, {}, caller_label='<module>', caller_scope=self.tree, enclosing_class=None
+        )
+        stack: List[Tuple[ast.AST, Dict[str, Taint], Optional[ast.ClassDef]]] = [
+            (self.tree, module_env, None)
+        ]
+        while stack:
+            parent, env, enc_cls = stack.pop()
+            for node in ast.iter_child_nodes(parent):
+                self._collect_functions(node, env, stack, enc_cls)
+
+    def _collect_functions(self, node, env, stack, enclosing_class=None):
+        todo = [(node, enclosing_class)]
         while todo:
-            n = todo.pop()
+            n, cls = todo.pop()
             if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 start = dict(env)
                 start.update(self.handler_params(n))
-                fenv = self._run_scope(n, start)
-                stack.append((n, fenv))
+                fenv = self._run_scope(
+                    n, start, caller_label=f"{n.name}()", caller_scope=n, enclosing_class=cls
+                )
+                stack.append((n, fenv, cls))
+                continue
+            if isinstance(n, ast.ClassDef):
+                for child in ast.iter_child_nodes(n):
+                    todo.append((child, n))
                 continue
             if isinstance(n, ast.Lambda):
                 continue
-            todo.extend(ast.iter_child_nodes(n))
+            for child in ast.iter_child_nodes(n):
+                todo.append((child, cls))
 
     def _own(self, scope):
         """Statements/expressions of a scope, not descending into nested functions/classes' bodies."""
@@ -263,7 +352,15 @@ class PyTaint:
         out.sort(key=lambda n: (getattr(n, 'lineno', 0), getattr(n, 'col_offset', 0)))
         return out
 
-    def _run_scope(self, scope, env: Dict[str, Taint]) -> Dict[str, Taint]:
+    def _run_scope(
+        self,
+        scope,
+        env: Dict[str, Taint],
+        caller_label: str = '<module>',
+        caller_scope: Optional[ast.AST] = None,
+        enclosing_class: Optional[ast.ClassDef] = None,
+        sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]] = None,
+    ) -> Dict[str, Taint]:
         nodes = self._own(scope)
         env = dict(env)
         for rnd in (0, 1):
@@ -300,11 +397,79 @@ class PyTaint:
                         if t and k:
                             env[k] = t
                     if record:
-                        self._check_sink(n, env)
+                        self._check_sink(n, env, sink_collector=sink_collector)
+                        if sink_collector is None:
+                            self._check_interproc(n, env, caller_label, caller_scope, enclosing_class)
         return env
 
+    def _resolve_callee(
+        self,
+        call: ast.Call,
+        caller_scope: Optional[ast.AST],
+        enclosing_class: Optional[ast.ClassDef],
+    ) -> Optional[ast.AST]:
+        """Resolve a same-file call target to its FunctionDef/AsyncFunctionDef node."""
+        if isinstance(call.func, ast.Name):
+            name = call.func.id
+            if caller_scope is not None:
+                fn = self._nested_funcs.get(caller_scope, {}).get(name)
+                if fn is not None:
+                    return fn
+            return self._module_funcs.get(name)
+        if (
+            isinstance(call.func, ast.Attribute)
+            and isinstance(call.func.value, ast.Name)
+            and call.func.value.id in ('self', 'cls')
+            and enclosing_class is not None
+        ):
+            return self._class_methods.get(enclosing_class, {}).get(call.func.attr)
+        return None
+
+    def _check_interproc(
+        self,
+        call: ast.Call,
+        env: Dict[str, Taint],
+        caller_label: str,
+        caller_scope: Optional[ast.AST],
+        enclosing_class: Optional[ast.ClassDef],
+    ) -> None:
+        """Report a call site that passes tainted data into a summarized parameter."""
+        fn = self._resolve_callee(call, caller_scope, enclosing_class)
+        if fn is None or fn not in self._summaries:
+            return
+        first_starred = next(
+            (i for i, a in enumerate(call.args) if isinstance(a, ast.Starred)),
+            len(call.args),
+        )
+        kw_map = {k.arg: k.value for k in call.keywords if k.arg is not None}
+        for pos_idx, kw_name, param_name, kind, sink_name, sink_line in self._summaries[fn]:
+            arg_node = None
+            if pos_idx is not None and pos_idx < first_starred:
+                arg_node = call.args[pos_idx]
+            elif kw_name is not None and kw_name in kw_map:
+                arg_node = kw_map[kw_name]
+            if arg_node is None:
+                continue
+            t = self.taint_of(arg_node, env)
+            if t is None:
+                continue
+            if kind in REMOTE_ONLY and t[2]:
+                continue
+            trace: Trace = [
+                {'line': t[1], 'note': f"untrusted source: {t[0]}"},
+                {'line': call.lineno, 'note': f"passed from {caller_label} to {fn.name}() parameter '{param_name}'"},
+                {'line': sink_line, 'note': f"reaches sink {sink_name}() in {fn.name}()"},
+            ]
+            self._add(kind, f"{sink_name}() in {fn.name}()", call.lineno, t, trace=trace)
+            return
+
     # ---- sinks ----
-    def _check_sink(self, call: ast.Call, env: Dict[str, Taint]) -> None:
+    def _check_sink(
+        self,
+        call: ast.Call,
+        env: Dict[str, Taint],
+        sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]] = None,
+    ) -> None:
         name = dotted(call.func)
         line = call.lineno
         kind = None
@@ -324,7 +489,7 @@ class PyTaint:
                 elts = call.args[0].elts
                 t = self.taint_of(elts[0], env) if elts else None
                 if t:
-                    self._add('command-injection', name, line, t)
+                    self._add('command-injection', name, line, t, sink_collector=sink_collector)
                 return
             if not shell and call.args and _fixed_program(call.args[0]):
                 # shlex.split("prog --flag " + x): the program is a literal, no shell is
@@ -351,24 +516,39 @@ class PyTaint:
                     continue
                 if kind == 'path-traversal' and name in ('open', 'io.open') and isinstance(a, ast.Constant):
                     continue
-                self._add(kind, name, line, t)
+                self._add(kind, name, line, t, sink_collector=sink_collector)
                 return
 
-    def _add(self, kind, name, line, t):
+    def _add(
+        self,
+        kind: str,
+        name: str,
+        line: int,
+        t: Taint,
+        trace: Optional[Trace] = None,
+        sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]] = None,
+    ) -> None:
+        if sink_collector is not None:
+            sink_collector.append((kind, name, line, t, trace))
+            return
         key = (kind, line)
         if key in self._seen:
             return
         self._seen.add(key)
-        self.findings.append((kind, name, line, t))
+        self.findings.append((kind, name, line, t, trace))
 
 
 def python_taint(tree: ast.AST, code: str, issues: List[Issue]) -> List[Issue]:
     eng = PyTaint(tree)
     eng.run()
     lines = code.split('\n')
-    for kind, name, line, t in eng.findings:
+    for kind, name, line, t, trace in eng.findings:
         src = lines[line - 1].strip() if 0 < line <= len(lines) else ''
-        merge_taint(issues, taint_issue(kind, f"{name}()", line, t, src))
+        sink_display = name if trace is not None else f"{name}()"
+        iss = taint_issue(kind, sink_display, line, t, src)
+        if trace is not None:
+            iss.trace = trace
+        merge_taint(issues, iss)
     return issues
 
 
