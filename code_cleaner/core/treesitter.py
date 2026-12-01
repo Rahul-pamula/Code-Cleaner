@@ -66,7 +66,7 @@ def _load_language(name: str):
             except TypeError:           # very old bindings: Language(ptr, name)
                 lang = _ts.Language(ptr, name)
             # A grammar built for a newer ABI than the installed binding (e.g. a version-15
-            # grammar with tree-sitter 0.23 on Python 3.9) raises here; treat it as missing so
+            # grammar with tree-sitter 0.23) raises here; treat it as missing so
             # the pattern-based analyzer is used instead of crashing.
             _make_parser(lang)
         except Exception as e:
