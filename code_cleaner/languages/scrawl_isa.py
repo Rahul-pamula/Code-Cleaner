@@ -210,8 +210,8 @@ IDIOMS = [
 # SCRAWL Idioms 1.0 standard lexicon (src/idioms.rs standard_lexicon()): sticky id -> phrase.
 # Ids 1-3 expand to VM programs; id 4 is host-level (DeltaCompressor), and LEX_CALL 4 traps.
 # ROSETTA v1.1 has no text form for these phrases or for LEX_CALL (0x60); the canonical text
-# form lex.call("<phrase>") below is a readability decision (ML Innovations, 2026-12-04) that the
-# ROSETTA compiler in the SCRAWL repo does not implement yet.
+# form lex.call("<phrase>") below is a readability decision (ML Innovations, 2026-12-04), implemented
+# by the ROSETTA v1.3 compiler in SCRAWL v1.3.0 (src/rosetta.rs).
 LEXICON = {1: 'Heartbeat at Cafe', 2: 'Named Heartbeat', 3: 'The Round at Two', 4: 'Silent Retransmit'}
 
 # Parameters idioms::expand reads after the idiom id, in operand order, with the defaults it uses

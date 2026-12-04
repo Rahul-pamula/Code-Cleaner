@@ -32,9 +32,10 @@ full instructions it stands for.
 > **Canonical text forms (a readability decision).** On 2026-12-04, ML Innovations chose two
 > readable text forms for this page and for Code Cleaner: the all-named
 > `consensus.vote(proposal=1, agent=0, vote=APPROVE)` and the Darmok line `lex.call("<phrase>")`.
-> The chosen forms are described in [DECISIONS.md](DECISIONS.md). **The ROSETTA compiler in the
-> SCRAWL repository does not read either form yet and still needs updating to match.** Their byte
-> mappings below were produced by the SCRAWL v1.2 Rust encoder, not by that compiler.
+> The chosen forms are described in [DECISIONS.md](DECISIONS.md). **The ROSETTA v1.3 compiler in
+> the SCRAWL repository (SCRAWL v1.3.0, `src/rosetta.rs`) reads both forms** and compiles them to
+> the byte mappings below. Those bytes were first produced by the SCRAWL v1.2 Rust encoder, and the
+> compiler's tests check that it matches them. Reference: [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md).
 
 The same SCRAWL instruction can be written three ways. This page lines them up, the way the
 Rosetta Stone lines up one decree in three scripts:
@@ -190,8 +191,19 @@ means the Rust VM executes it instead of trapping.
 | `0x5A` | `I_CHAIN` | Identity | `op0 = identity.chain(op1, depth=op2)` | yes | yes |
 | `0x5B` | `I_SPLIT` | Identity | `op0 = identity.split(n=op1, threshold=op2)` | yes | traps |
 
+This table describes ROSETTA v1.1 (operand order as the v1.1 decompiler prints it) and the v1.2 VM.
+The ROSETTA v1.3 compiler in SCRAWL v1.3.0 compiles every row except `T_EINSUM`, whose `expr` is a
+string that SYNAPSE cannot carry. It also adds `loop R1: goto N` for `X_LOOP` and a `state.watch` form.
+For three rows it puts the operands in the order the VM reads:
+
+- `S_RESTORE`: `R7 = state.restore(snapshot_1)` is `(1, 7)`.
+- `I_CHAIN`: `R3 = identity.chain(CR0)` is `(0, 3)`.
+- `T_REDUCE`: `TR1 = tensor.reduce(TR0, op=MEAN)` is `(1, 0, 1)`.
+
+Its full 84-row table is in [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md).
+
 Not in the table: `LEX_CALL` (`0x60`), the SCRAWL Idioms 1.0 extension opcode. The v1.2 VM runs
-it; ROSETTA v1.1 has no text form for it. `0x60`–`0xFF` is reserved for extensions. See the
+it; ROSETTA v1.1 has no text form for it, and ROSETTA v1.3 writes it `lex.call(...)`. `0x60`–`0xFF` is reserved for extensions. See the
 Darmok form section below.
 
 ## C_VOTE: the canonical form and the legacy one
@@ -243,9 +255,9 @@ each idiom's default parameters. Every program below was also run on the v1.2 `S
 
 **The readable text form: `lex.call(...)`** (chosen for readability, 2026-12-04). ROSETTA v1.1 has
 no pattern for idioms or `LEX_CALL`, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler"
-as not in the SCRAWL repository. So the canonical text form below is a decision, not something the
-ROSETTA compiler reads yet; the compiler needs updating to match. It uses the dotted-call style
-ROSETTA already uses:
+as not in the SCRAWL repository at the time. The canonical text form below was chosen as a decision.
+The ROSETTA v1.3 compiler in SCRAWL v1.3.0 now compiles it to exactly these bytes. It uses the
+dotted-call style ROSETTA already uses:
 
 | Text | Meaning | `LEX_CALL` bytes (hex) |
 |------|---------|------------------------|

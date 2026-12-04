@@ -119,7 +119,7 @@ def _match_macro(text: str) -> Optional[Dict[str, Any]]:
 
 # --------------------------------------------------------------------------- canonical forms
 # Readable text forms chosen by ML Innovations (decided 2026-12-04, docs/languages/scrawl/DECISIONS.md).
-# The ROSETTA v1.1 compiler in the SCRAWL repo does not accept them yet; Code Cleaner reads them
+# The ROSETTA v1.1 compiler does not accept them; the ROSETTA v1.3 compiler (SCRAWL v1.3.0) does. Code Cleaner reads them
 # as the instruction the v1.2 VM would run:
 #   consensus.vote(proposal=1, agent=0, vote=APPROVE)  -> C_VOTE (prop, agent, vote)
 #   lex.call("Heartbeat at Cafe")                      -> LEX_CALL (id, params...)
