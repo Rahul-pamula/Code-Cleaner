@@ -10,7 +10,10 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ## Unreleased
 
-Nothing yet.
+- **Python taint tracking now follows calls one level deep within a file** (#1, #8; thanks @Rahul-pamula).
+  A helper that builds and runs a SQL query or shell command from a parameter is summarized once, and a call
+  that passes untrusted data into it is reported with a source, call-site and sink trace. Deeper call chains,
+  cross-file calls and the other languages remain intra-procedural (see `docs/taint-tracking.md`).
 
 ## v1.2.1 (November 28, 2026)
 
