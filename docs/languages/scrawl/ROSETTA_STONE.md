@@ -1,0 +1,333 @@
+# The SCRAWL Rosetta Stone
+
+The same SCRAWL instruction can be written three ways. This page lines them up, the way the
+Rosetta Stone lines up one decree in three scripts:
+
+1. **ROSETTA text**: the readable pseudocode that people (and planners) write and that the
+   ROSETTA decompiler prints. Files use the `.rosetta` extension.
+2. **Mnemonic**: the opcode name used by the Rust and Python host APIs (`I_DERIVE`, `X_HALT`, ...).
+3. **SYNAPSE bytes**: what actually goes over the wire between agents.
+
+It also translates between full SCRAWL and its **Darmok form**: the SCRAWL Idioms 1.0 phrases.
+Each phrase is a short name that stands for a whole instruction sequence, and it travels as a
+single `LEX_CALL`. See [The Darmok form](#the-darmok-form-scrawl-idioms-10) below.
+
+ROSETTA ("Readable Output System for Evaluating Transparent Transactions in Agents") is SCRAWL's
+deterministic transpiler: it decompiles SCRAWL binary to readable pseudocode and compiles readable
+pseudocode back to SCRAWL binary. The roundtrip is the point: agents exchange compact binary, and
+any frame can still be audited as text.
+
+Sources: opcode bytes and mnemonics from SCRAWL v1.2 `src/opcodes.rs`; ROSETTA text from the
+ROSETTA v1.1 decompiler (`_decompile_instruction` in `rosetta.py`); compile support from the
+ROSETTA v1.1 compiler table (`_PATTERNS`); VM support from the SCRAWL v1.2 `CHANGELOG.md` and
+`src/vm.rs`. `rosetta.py` is part of the Python core, which is not published in the SCRAWL
+GitHub repositories. See [../scrawl.md](../scrawl.md).
+
+## Worked example: "Heartbeat at Cafe"
+
+Encoded with the SCRAWL v1.2 Rust `SynapseEncoder` and executed on the v1.2 VM
+(`success=true`, `yielded=[1]`). Each instruction is `opcode, operand count, operands`, and each
+integer operand is a type tag `01` followed by a varint.
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) |
+|--------------|----------|---------------------|
+| `CR0 = identity.derive(seed=0xCAFE, depth=16)` | `I_DERIVE` | `50 03 01 00 01 fe 95 03 01 10` |
+| `R1 = identity.verify(CR0, R0)` | `I_VERIFY` | `51 03 01 00 01 00 01 01` |
+| `yield R1` | `X_YIELD` | `22 01 01 01` |
+| `halt` | `X_HALT` | `21 00` |
+
+The whole program as one SYNAPSE frame is 40 bytes:
+
+```
+53 43 52 57 10 00 00 00 00 00 19 04 50 03 01 00 01 fe 95 03 01 10 51 03 01 00 01 00 01 01 22 01 01 01 21 00 6e c0 82 a6
+```
+
+| Bytes | Field |
+|-------|-------|
+| `53 43 52 57` | magic `SCRW` |
+| `10` | SYNAPSE version 1.0 |
+| `00` | flags (`0x01` would mean the payload may contain `LEX_CALL`) |
+| `00 00 00 00` | sequence id (u32, little-endian) |
+| `19` | payload length, varint (25 bytes) |
+| `04` | instruction count, varint |
+| `50 03 ... 21 00` | the four instructions above |
+| `6e c0 82 a6` | CRC-32C of everything before it |
+
+That is the 40 B expanded frame listed for "Heartbeat at Cafe" in SCRAWL Idioms 1.0; packed as a
+single `LEX_CALL` it is 26 B.
+
+ROSETTA drops the `R` / `TR` / `CR` prefix when it compiles: `CR0`, `R0` and `0` all become the
+integer `0`. Which bank an operand uses is decided by the VM for that opcode, which is why Code
+Cleaner checks the prefixes (`scrawl-register-bank`).
+
+## All 84 opcodes
+
+`opN` is the N-th operand of the instruction (0-based), in the order the decompiler prints them.
+"ROSETTA v1.1 compiles it" means the compiler has a statement form for it; "SCRAWL v1.2 VM runs it"
+means the Rust VM executes it instead of trapping.
+
+| Byte | Mnemonic | Domain | ROSETTA text (decompiler form) | ROSETTA v1.1 compiles it | SCRAWL v1.2 VM runs it |
+|------|----------|--------|--------------------------------|--------------------------|------------------------|
+| `0x00` | `T_COMPOSE` | Tensor | `op0 = tensor.compose(op1, op2, mode=op3)` | yes | yes |
+| `0x01` | `T_DECOMPOSE` | Tensor | `op0 = tensor.decompose(op1, method=op2)` | yes | traps |
+| `0x02` | `T_TRANSFORM` | Tensor | `op0 = tensor.transform(op1, op2)` | yes | traps |
+| `0x03` | `T_RESHAPE` | Tensor | `op0 = tensor.reshape(op1, shape=op2)` | yes | yes |
+| `0x04` | `T_SLICE` | Tensor | `op0 = tensor.slice(op1, ranges=op2)` | yes | traps |
+| `0x05` | `T_REDUCE` | Tensor | `op0 = tensor.reduce(op1, axis=op2, op=op3)` | yes | yes |
+| `0x06` | `T_QUANTIZE` | Tensor | `op0 = tensor.quantize(op1, bits=op2, scheme=op3)` | yes | traps |
+| `0x07` | `T_BROADCAST` | Tensor | `op0 = tensor.broadcast(op1, shape=op2)` | yes | traps |
+| `0x08` | `T_FILL` | Tensor | `op0 = tensor.fill(value=op1)` | yes | yes |
+| `0x09` | `T_COPY` | Tensor | `op0 = tensor.copy(op1)` | yes | yes |
+| `0x0A` | `T_COMPARE` | Tensor | `op0 = tensor.compare(op1, op2, op=op3)` | yes | yes |
+| `0x0B` | `T_CONVERT` | Tensor | `op0 = tensor.convert(op1, dtype=op2)` | yes | yes |
+| `0x0C` | `T_NORM` | Tensor | `op0 = tensor.normalize(op1, mode=op2)` | yes | yes |
+| `0x0D` | `T_RANDOM` | Tensor | `op0 = tensor.random(shape=op1, dist=op2)` | yes | traps |
+| `0x0E` | `T_EINSUM` | Tensor | `op0 = tensor.einsum(op1, expr=op2)` | yes | traps |
+| `0x10` | `A_ROUTE` | Attention | `op3 = attention.route(q=op0, k=op1, v=op2)` | yes | yes |
+| `0x11` | `A_MASK` | Attention | `op0 = attention.mask(op1, mode=op2)` | yes | traps |
+| `0x12` | `A_FOCUS` | Attention | `attention.focus(op0, indices=op1, weight=op2)` | yes | traps |
+| `0x13` | `A_SCATTER` | Attention | `attention.scatter(op0, agents=op1, dst=op2)` | yes | traps |
+| `0x14` | `A_GATHER` | Attention | `op0 = attention.gather(agents=op1, src=op2)` | yes | traps |
+| `0x15` | `A_CROSS` | Attention | `op2 = attention.cross(q=op0, kv=op1, agent=op3)` | yes | traps |
+| `0x16` | `A_SELF` | Attention | `op1 = attention.self(op0)` | yes | yes |
+| `0x17` | `A_MULTI_HEAD` | Attention | `op1 = attention.multi_head(op0, heads=op2)` | yes | traps |
+| `0x18` | `A_SPARSE` | Attention | `op3 = attention.sparse(q=op0, k=op1, v=op2)` | yes | traps |
+| `0x19` | `A_LINEAR` | Attention | `op2 = attention.linear(q=op0, k=op1)` | yes | traps |
+| `0x1A` | `A_FLASH` | Attention | `op3 = attention.flash(q=op0, k=op1, v=op2)` | yes | traps |
+| `0x1B` | `A_WINDOW` | Attention | `op1 = attention.window(op0, size=op2)` | yes | traps |
+| `0x1C` | `A_POOL` | Attention | `op1 = attention.pool(op0, mode=op2)` | yes | traps |
+| `0x1D` | `A_TOPK` | Attention | `op1 = attention.topk(op0, k=op2)` | yes | traps |
+| `0x20` | `X_NOP` | Execution | `nop` | yes | yes |
+| `0x21` | `X_HALT` | Execution | `halt` | yes | yes |
+| `0x22` | `X_YIELD` | Execution | `yield op0` | yes | yes |
+| `0x23` | `X_ABORT` | Execution | `abort(error=op0, context=op1)` | yes | yes |
+| `0x24` | `X_BRANCH` | Execution | `if op0: goto op1 else: goto op2` | yes | yes |
+| `0x25` | `X_LOOP` | Execution | `for i in range(op0): # body@op1, end@op2` | **no** | yes |
+| `0x26` | `X_CALL` | Execution | `op2 = call op0(op1)` | yes | yes |
+| `0x27` | `X_RETURN` | Execution | `return op0` | yes | yes |
+| `0x28` | `X_FORK` | Execution | `execution.fork(branches=op0, targets=op1)` | yes | traps |
+| `0x29` | `X_JOIN` | Execution | `execution.join(barrier=op0, timeout_ms=op1)` | yes | traps |
+| `0x2A` | `X_TRAP` | Execution | `trap(op0)` | yes | yes |
+| `0x2B` | `X_RESUME` | Execution | `execution.resume(op0)` | yes | traps |
+| `0x2C` | `X_SPAWN` | Execution | `execution.spawn(op0, entry=op1)` | yes | traps |
+| `0x2D` | `X_KILL` | Execution | `execution.kill(op0)` | yes | traps |
+| `0x2E` | `X_SLEEP` | Execution | `execution.sleep(op0ms)` | yes | traps |
+| `0x2F` | `X_WAKE` | Execution | `execution.wake(op0)` | yes | traps |
+| `0x30` | `S_SYNC` | State | `state.sync(agents=op0, mode=op1)` | yes | yes |
+| `0x31` | `S_LOCK` | State | `state.lock(op0, timeout_ms=op1)` | yes | yes |
+| `0x32` | `S_UNLOCK` | State | `state.unlock(op0)` | yes | yes |
+| `0x33` | `S_DELTA` | State | `op0 = state.compute_delta(op1, op2)` | yes | traps |
+| `0x34` | `S_APPLY` | State | `op0 = state.apply_delta(op1, op2)` | yes | traps |
+| `0x35` | `S_SNAPSHOT` | State | `state.snapshot(op0, op1)` | yes | yes |
+| `0x36` | `S_RESTORE` | State | `op0 = state.restore(op1)` | yes | yes |
+| `0x37` | `S_PUBLISH` | State | `state.publish(op0, topic=op1)` | yes | traps |
+| `0x38` | `S_SUBSCRIBE` | State | `state.subscribe(topic=op0, handler=op1)` | yes | traps |
+| `0x39` | `S_WATCH` | State | `state.watch(op0, condition=op1, handler=op2)` | **no** | traps |
+| `0x3A` | `S_CAS` | State | `op0 = state.compare_and_swap(op1, op2)` | yes | yes |
+| `0x3B` | `S_LOAD` | State | `op0 = state.load(addr=op1)` | yes | yes |
+| `0x3C` | `S_STORE` | State | `state.store(addr=op0, op1)` | yes | yes |
+| `0x3D` | `S_EVICT` | State | `state.evict(addr=op0)` | yes | yes |
+| `0x3E` | `S_PREFETCH` | State | `state.prefetch(addr=op0)` | yes | traps |
+| `0x40` | `C_PROPOSE` | Consensus | `consensus.propose(proposal_op0, data=op1, agents=op2)` | yes | yes |
+| `0x41` | `C_VOTE` | Consensus | `consensus.vote(proposal_op0, vote=op1, evidence=op2)` | yes | yes |
+| `0x42` | `C_COMMIT` | Consensus | `op1 = consensus.commit(proposal_op0)` | yes | yes |
+| `0x43` | `C_REJECT` | Consensus | `consensus.reject(proposal_op0, reason=op1)` | yes | yes |
+| `0x44` | `C_QUORUM` | Consensus | `consensus.quorum(proposal_op0, threshold=op1)` | yes | yes |
+| `0x45` | `C_ESCALATE` | Consensus | `consensus.escalate(proposal_op0, level=op1)` | yes | traps |
+| `0x46` | `C_TIMEOUT` | Consensus | `consensus.timeout(proposal_op0, ms=op1)` | yes | traps |
+| `0x47` | `C_REVOKE` | Consensus | `consensus.revoke(proposal_op0)` | yes | traps |
+| `0x48` | `C_DELEGATE` | Consensus | `consensus.delegate(proposal_op0, to=op1)` | yes | traps |
+| `0x49` | `C_AUDIT` | Consensus | `op1 = consensus.audit(proposal_op0)` | yes | yes |
+| `0x4A` | `C_VETO` | Consensus | `consensus.veto(proposal_op0, reason=op1)` | yes | traps |
+| `0x4B` | `C_RATIFY` | Consensus | `consensus.ratify(proposal_op0)` | yes | traps |
+| `0x50` | `I_DERIVE` | Identity | `op0 = identity.derive(seed=op1, depth=op2)` | yes | yes |
+| `0x51` | `I_VERIFY` | Identity | `op2 = identity.verify(op0, op1)` | yes | yes |
+| `0x52` | `I_BASELINE` | Identity | `op0 = identity.establish_baseline(pair=op1)` | yes | yes |
+| `0x53` | `I_RECONSTRUCT` | Identity | `op0 = identity.reconstruct(op1, delta=op2)` | yes | traps |
+| `0x54` | `I_ROTATE` | Identity | `op0 = identity.rotate(op1, params=op2)` | yes | traps |
+| `0x55` | `I_CHALLENGE` | Identity | `identity.challenge(op0, nonce=op1)` | yes | traps |
+| `0x56` | `I_RESPOND` | Identity | `identity.respond(op0, proof=op1)` | yes | traps |
+| `0x57` | `I_BIND` | Identity | `identity.bind(op0, data=op1)` | yes | traps |
+| `0x58` | `I_UNBIND` | Identity | `identity.unbind(op0, data=op1)` | yes | traps |
+| `0x59` | `I_FINGERPRINT` | Identity | `op0 = identity.fingerprint(op1)` | yes | yes |
+| `0x5A` | `I_CHAIN` | Identity | `op0 = identity.chain(op1, depth=op2)` | yes | yes |
+| `0x5B` | `I_SPLIT` | Identity | `op0 = identity.split(n=op1, threshold=op2)` | yes | traps |
+
+Not in the table: `LEX_CALL` (`0x60`), the SCRAWL Idioms 1.0 extension opcode. The v1.2 VM runs
+it; ROSETTA v1.1 has no text form for it. `0x60`–`0xFF` is reserved for extensions. See the
+Darmok form section below.
+
+## The Darmok form: SCRAWL Idioms 1.0
+
+SCRAWL has a second, shorter way to say the same thing: Darmok-style phrase speech, as the SCRAWL
+docs call it. A short named phrase from the shared **SCRAWL Idioms 1.0** lexicon stands for a whole
+fixed instruction sequence. On the wire, the phrase travels as one `LEX_CALL` instruction (opcode
+`0x60`, the first byte of the extension range) with the idiom id as its first operand and the
+idiom's parameters after it. The receiving VM looks up the id and expands it with
+`idioms::expand`. Then it runs the expanded instructions against the same registers.
+
+Sources: `docs/IDIOMS.md`, `src/idioms.rs`, `examples/idioms.rs`, `src/vm.rs` (the `LEX_CALL`
+arm), `src/opcodes.rs` (`LexiconOp::Call = 0x60`), and SCRAWL_NOTES.md section 8. Every byte below
+was produced by the SCRAWL v1.2 Rust `SynapseEncoder`, `lex_call` and `encode_with_idioms`, using
+each idiom's default parameters. Every program below was also run on the v1.2 `ScrawlVM`.
+
+**There is no ROSETTA text form for idioms or `LEX_CALL`.** The ROSETTA v1.1 compiler has no
+pattern for either, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler" as not in the
+SCRAWL repository. So the Darmok form exists in three places:
+
+- as a phrase that people and planners say
+- as a host API call (`idioms::lex_call(id, params)` or `idioms::encode_with_idioms`)
+- as SYNAPSE bytes
+
+It does not exist as a line in a `.rosetta` file. Code Cleaner reports a phrase or raw `LEX_CALL`
+written in a `.rosetta` file as `scrawl-idiom-text`. That finding tells you to send the expanded
+lines, or to build the call with the host API.
+
+### The lexicon
+
+`src/idioms.rs` `standard_lexicon()` defines four ids. Ids are sticky: a retired id is never
+reused. In the Darmok-form column, the byte strings are the `LEX_CALL` instruction alone. Frame
+sizes include the 16 bytes of SYNAPSE framing (magic, version, flags, sequence, length, CRC-32C).
+
+| Id | Phrase | Kind | Darmok form: `LEX_CALL` instruction (hex) | Expands to (mnemonics) | `LEX_CALL` frame | Expanded frame | Saved |
+|---:|--------|------|-------------------------------------------|------------------------|-----------------:|---------------:|------:|
+| 1 | **Heartbeat at Cafe** | VM program | `60 03 01 01 01 fe 95 03 01 10` (10 B) | `I_DERIVE, I_VERIFY, X_YIELD, X_HALT` | 26 B | 40 B | 14 B (35.0%) |
+| 2 | **Named Heartbeat** | VM program | `60 03 01 02 01 fe 95 03 01 10` (10 B) | `I_DERIVE, I_VERIFY, I_FINGERPRINT, X_YIELD, X_HALT` | 26 B | 46 B | 20 B (43.5%) |
+| 3 | **The Round at Two** | VM program | `60 07 01 03 01 01 01 00 01 00 01 01 02 00 00 00 00 00 00 e0 3f 01 01` (23 B) | `C_PROPOSE, C_QUORUM, C_VOTE, C_VOTE, C_COMMIT, X_HALT` | 39 B | 63 B | 24 B (38.1%) |
+| 4 | **Silent Retransmit** | Host delta | none: `LEX_CALL` with id 4 traps ("Silent Retransmit is a host-level delta-compressor idiom, not a VM program") | a second `DeltaCompressor::compress()` of an unchanged buffer | n/a | n/a | 50 B payload: first send 51 B, retransmit 3 B (`06 00 32`) |
+
+How to read a `LEX_CALL` instruction, taking id 1 as the example:
+
+| Bytes | Meaning |
+|-------|---------|
+| `60` | `LEX_CALL` opcode |
+| `03` | 3 operands |
+| `01 01` | int, idiom id 1 |
+| `01 fe 95 03` | int, seed `0xCAFE` (varint) |
+| `01 10` | int, depth 16 |
+
+For id 3, the operands are the idiom id 3, then `prop_id=1, data_reg=0, agent0=0, agent1=1`, then
+`quorum=0.5` (tag `02` followed by an 8-byte little-endian float), then `dest_reg=1`.
+
+The lexicon fingerprint that agents fold into their handshake key
+(`derive_shared_key_with_lexicon`) is `b4 59 3a 69 a1 fa 16 1d` for this build. If two agents have
+different lexicons, their fingerprints differ, so they derive different keys. They cannot silently
+disagree about what a phrase means.
+
+`docs/IDIOMS.md` also names phrases 5–16, for example "Three Approve at Proposal One", "Route the
+Query" and "Trust then Attend". Those are specified for a later revision only. They have no id and
+no frozen expansion, and the spec says they "must not be sent as `LEX_CALL`" yet, so this page does
+not give them bytes.
+
+### Phrase, Darmok bytes, and the full SCRAWL, side by side
+
+Phrase sizes are UTF-8 bytes. ROSETTA sizes are the lines joined by newlines.
+
+#### 1. "Heartbeat at Cafe" (17 B phrase; ROSETTA text 88 B)
+
+Darmok form: `LEX_CALL [1, 0xCAFE, 16]` = `60 03 01 01 01 fe 95 03 01 10`
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
+|--------------|----------|---------------------|-----:|
+| `CR0 = identity.derive(seed=0xCAFE, depth=16)` | `I_DERIVE` | `50 03 01 00 01 fe 95 03 01 10` | 10 B |
+| `R1 = identity.verify(CR0, R0)` | `I_VERIFY` | `51 03 01 00 01 00 01 01` | 8 B |
+| `yield R1` | `X_YIELD` | `22 01 01 01` | 4 B |
+| `halt` | `X_HALT` | `21 00` | 2 B |
+
+The instructions total 24 B, against 10 B for the `LEX_CALL`. As frames, that is 40 B expanded
+against 26 B for the `LEX_CALL`.
+
+#### 2. "Named Heartbeat" (15 B phrase; ROSETTA text 119 B)
+
+Darmok form: `LEX_CALL [2, 0xCAFE, 16]` = `60 03 01 02 01 fe 95 03 01 10`
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
+|--------------|----------|---------------------|-----:|
+| `CR0 = identity.derive(seed=0xCAFE, depth=16)` | `I_DERIVE` | `50 03 01 00 01 fe 95 03 01 10` | 10 B |
+| `R1 = identity.verify(CR0, R0)` | `I_VERIFY` | `51 03 01 00 01 00 01 01` | 8 B |
+| `R2 = identity.fingerprint(CR0)` | `I_FINGERPRINT` | `59 02 01 02 01 00` | 6 B |
+| `yield R1` | `X_YIELD` | `22 01 01 01` | 4 B |
+| `halt` | `X_HALT` | `21 00` | 2 B |
+
+The instructions total 30 B, against 10 B for the `LEX_CALL`. As frames, that is 46 B expanded
+against 26 B for the `LEX_CALL`. When packing, `pack_idioms` tries the longest match first, so
+this sequence becomes id 2, not id 1 followed by leftover instructions.
+
+#### 3. "The Round at Two" (16 B phrase; ROSETTA text 255 B)
+
+Darmok form: `LEX_CALL [3, 1, 0, 0, 1, 0.5, 1]` =
+`60 07 01 03 01 01 01 00 01 00 01 01 02 00 00 00 00 00 00 e0 3f 01 01`
+
+| ROSETTA v1.1 text | Mnemonic | Operands | SYNAPSE bytes (hex) | Size |
+|-------------------|----------|----------|---------------------|-----:|
+| `consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])` | `C_PROPOSE` | 1, 0, [0, 1] | `40 03 01 01 01 00 03 02 00 01` | 10 B |
+| `consensus.quorum(proposal_1, threshold=0.5)` | `C_QUORUM` | 1, 0.5 | `44 02 01 01 02 00 00 00 00 00 00 e0 3f` | 13 B |
+| `consensus.vote(proposal_1, vote=APPROVE, evidence=R0)` | `C_VOTE` | 1, 0, 0 | `41 03 01 01 01 00 01 00` | 8 B |
+| `consensus.vote(proposal_1, vote=REJECT, evidence=R0)` | `C_VOTE` | 1, 1, 0 | `41 03 01 01 01 01 01 00` | 8 B |
+| `R1 = consensus.commit(proposal_1)` | `C_COMMIT` | 1, 1 | `42 02 01 01 01 01` | 6 B |
+| `halt` | `X_HALT` | none | `21 00` | 2 B |
+
+The instructions total 47 B, against 23 B for the `LEX_CALL`. As frames, that is 63 B expanded
+against 39 B for the `LEX_CALL`.
+
+**Caution on the vote lines.** `idioms.rs` builds each vote as `(prop_id, agent_id, vote)`, which
+is the v1.2 VM layout: agent 0 approves, then agent 1 approves. ROSETTA v1.1 reads a vote as
+`(proposal, vote, evidence)`. The two text lines above are the only v1.1 text that compiles to
+these exact bytes. But as text they read "APPROVE, evidence R0" and "REJECT, evidence R0", which is
+not what the VM does with them. This is the same C_VOTE mismatch described in
+[../scrawl.md](../scrawl.md), and Code Cleaner flags both lines (`scrawl-vote-operand-order`).
+Until the layout is settled, the phrase "The Round at Two" says what is meant more accurately than
+any v1.1 text does.
+
+### Worked example: the same heartbeat in both forms, run on the VM
+
+Both frames below came from the v1.2 Rust encoder. Both programs were run on a fresh `ScrawlVM`.
+
+| | SCRAWL (expanded) | Darmok (`LEX_CALL`) |
+|---|---|---|
+| Frame | 40 B: `53 43 52 57 10 00 00 00 00 00 19 04 50 03 01 00 01 fe 95 03 01 10 51 03 01 00 01 00 01 01 22 01 01 01 21 00 6e c0 82 a6` | 26 B: `53 43 52 57 10 01 00 00 00 00 0b 01 60 03 01 01 01 fe 95 03 01 10 ce 62 7b cd` |
+| Flags byte | `00` | `01` (`SYNAPSE_FLAG_LEXICON`: the payload contains `LEX_CALL`) |
+| Instruction count | 4 | 1 |
+| VM result | `success=true`, yielded `[1]`, `R1 = 1` | `success=true`, yielded `[1]`, `R1 = 1` |
+
+Running `pack_idioms` on the expanded list returns that single `LEX_CALL`, and
+`encode_with_idioms` returns exactly the 26-byte frame above. The other idioms give the same
+result in both forms when run with their default parameters:
+
+- "Named Heartbeat" yields `[1]` and leaves `R2 = 7116592972039852195` (the fingerprint).
+- "The Round at Two" commits and leaves `R1 = 1`.
+- `LEX_CALL` with id 4 traps, as described in the lexicon table.
+- `LEX_CALL` with unknown id 99 traps with "unknown idiom id 99 in SCRAWL Idioms 1.0 v1". An
+  unknown id is never treated as a silent no-op.
+
+## ROSETTA macros
+
+The ROSETTA v1.1 compiler has three built-in macros. A macro line expands to several instructions
+with `expand_macro_full()`, but `compile_line()` / `compile_program()` keep only the first one
+(Code Cleaner: `scrawl-macro-truncated`).
+
+| Macro | Expands to |
+|-------|------------|
+| `fused_attention(q, k, v, dst)` | `A_MASK` (causal), `A_ROUTE` |
+| `identity_check(cr, result)` | `I_VERIFY`, `I_FINGERPRINT` |
+| `state_checkpoint(snap_id, reg)` | `S_LOCK`, `S_SNAPSHOT`, `S_UNLOCK` |
+
+## Mode names
+
+| Used by | Names (value 0, 1, 2, ...) |
+|---------|-----------------------------|
+| `tensor.compose mode` | DOT, HADAMARD, OUTER, CONCAT, KRONECKER |
+| `tensor.reduce op` | SUM, MEAN, MAX, MIN, PROD |
+| `tensor.quantize scheme` | NEAREST, STOCHASTIC, SYMMETRIC, ASYMMETRIC |
+| `attention.mask mode` | CAUSAL, SPARSE, BLOCK, CUSTOM, PADDING |
+| `state.sync mode` | BARRIER, BROADCAST, REDUCE, ALLREDUCE |
+| `consensus.vote vote` | APPROVE, REJECT, ABSTAIN |
+| `tensor.decompose method` | SVD, QR, EIGEN, IDENTITY |
+| `tensor.normalize mode` | L1, L2, INF, BATCH, LAYER |
+| `attention.pool mode` | MEAN, MAX, WEIGHTED |
+| `tensor.compare op` | EQ, NE, LT, LE, GT, GE |
+
+---
+
+**SCRAWL** created by M. L. McKnight / ML Innovations Research Lab, Pheba, Mississippi, 2026.
+This page: Korg (AI assistant, Grok Bot), contributor.

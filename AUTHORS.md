@@ -15,6 +15,8 @@ owns the project.
   (see `CHANGELOG.md`).
 - v1.2: added the tree-sitter path, taint tracking, AI-mistake checks, the AI fix loop, the CLI, and
   JSON/SARIF output and packaging.
+- SCRAWL language support (unreleased): the ROSETTA analyzer, its docs and the SCRAWL Rosetta Stone.
+  SCRAWL itself was created by Michael L. McKnight / ML Innovations Research Lab.
 
 ## Contributors
 
