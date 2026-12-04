@@ -111,8 +111,8 @@ Python 3.10 or newer.
 
 ```bash
 # straight from GitHub
-pip install "git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
-pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
+pip install "git+https://github.com/ZodiacDog/Code-Cleaner@v1.3.0"
+pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner@v1.3.0"
 
 # or from a clone
 git clone https://github.com/ZodiacDog/Code-Cleaner.git
@@ -211,7 +211,7 @@ GitHub Action (from this repository):
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: ZodiacDog/Code-Cleaner@v1.2.1
+- uses: ZodiacDog/Code-Cleaner@v1.3.0
   with:
     paths: src
     fail-on: high
@@ -226,7 +226,7 @@ pre-commit (`.pre-commit-config.yaml` in your project):
 ```yaml
 repos:
   - repo: https://github.com/ZodiacDog/Code-Cleaner
-    rev: v1.2.1
+    rev: v1.3.0
     hooks:
       - id: code-cleaner          # fails on HIGH or worse; use code-cleaner-strict for MEDIUM
 ```
@@ -332,6 +332,13 @@ measurements) and execute them instead of parsing text. Code Cleaner checks SCRA
 readable ROSETTA form against the ROSETTA v1.1 compiler and the SCRAWL v1.2 VM. See
 [docs/languages/scrawl.md](docs/languages/scrawl.md), the
 [SCRAWL Rosetta Stone](docs/languages/scrawl/ROSETTA_STONE.md) (full SCRAWL and its Darmok idiom form) and [examples/scrawl/](examples/scrawl/).
+The readable text forms Code Cleaner treats as canonical (`consensus.vote(proposal=1, agent=0, vote=APPROVE)`
+and `lex.call("Heartbeat at Cafe")`) are explained in [docs/languages/scrawl/DECISIONS.md](docs/languages/scrawl/DECISIONS.md);
+the ROSETTA compiler in the SCRAWL repository does not read them yet.
+
+**SCRAWL-first Code Cleaner:** [Code-Cleaner-SCRAWL](https://github.com/ZodiacDog/Code-Cleaner-SCRAWL) is the
+design-stage home of a version of Code Cleaner whose source is written in SCRAWL itself (translated out to
+Rust and Python, not the other way around). It has plans only: nothing in it runs yet.
 
 ## Scoring
 

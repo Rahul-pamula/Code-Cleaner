@@ -103,6 +103,19 @@ def _rest_issues(st: Dict[str, Any]) -> List[Issue]:
                    st['line'], 'scrawl-trailing-text', "Remove it or make it a comment ('  # ...')")]
 
 
+def _canonical_invalid(st: Dict[str, Any]) -> Issue:
+    """A consensus.vote / lex.call line that is malformed, one rule id per kind of problem."""
+    msg, line, rule = st['problem'], st['line'], st['rule']
+    see = "See docs/languages/scrawl/DECISIONS.md for the canonical forms"
+    if rule == 'scrawl-vote-fields':
+        return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-vote-fields', see)
+    if rule == 'scrawl-idiom-unknown':
+        return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-idiom-unknown', see)
+    if rule == 'scrawl-idiom-param':
+        return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-idiom-param', see)
+    return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-idiom-form', see)
+
+
 def syntax_issues(tree) -> List[Issue]:
     """Lines the ROSETTA v1.1 compiler drops, rejects or only partly reads."""
     issues = []
@@ -110,8 +123,7 @@ def syntax_issues(tree) -> List[Issue]:
         if st['kind'] == 'unknown':
             issues.append(_unknown_statement(st))
         elif st['kind'] == 'canonical-invalid':
-            issues.append(_issue(S.HIGH, CAT_X, st['problem'], st['line'], st['rule'],
-                                 "See docs/languages/scrawl/DECISIONS.md for the canonical forms"))
+            issues.append(_canonical_invalid(st))
         elif st['kind'] == 'macro' and not st['keeps']:
             macro, want, got = st['macro'], isa.MACRO_PARAMS[st['macro']], len(st['args'])
             issues.append(_issue(S.HIGH, CAT_X, f"Macro {macro} expects {want} arguments, got {got}",
