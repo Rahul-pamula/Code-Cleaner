@@ -334,7 +334,8 @@ readable ROSETTA form against the ROSETTA v1.1 compiler and the SCRAWL v1.2 VM. 
 [SCRAWL Rosetta Stone](docs/languages/scrawl/ROSETTA_STONE.md) (full SCRAWL and its Darmok idiom form) and [examples/scrawl/](examples/scrawl/).
 The readable text forms Code Cleaner treats as canonical (`consensus.vote(proposal=1, agent=0, vote=APPROVE)`
 and `lex.call("Heartbeat at Cafe")`) are explained in [docs/languages/scrawl/DECISIONS.md](docs/languages/scrawl/DECISIONS.md);
-the ROSETTA compiler in the SCRAWL repository does not read them yet.
+the ROSETTA v1.3 compiler that SCRAWL v1.3.0 added to the SCRAWL repository compiles them
+([docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md)).
 
 **SCRAWL-first Code Cleaner:** [Code-Cleaner-SCRAWL](https://github.com/ZodiacDog/Code-Cleaner-SCRAWL) is the
 design-stage home of a version of Code Cleaner whose source is written in SCRAWL itself (translated out to

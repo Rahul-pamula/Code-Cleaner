@@ -8,6 +8,15 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ---
 
+## Unreleased
+
+- **Docs: the SCRAWL compiler now exists.** SCRAWL v1.3.0 added a ROSETTA v1.3 compiler and decompiler to the
+  SCRAWL repository (`src/rosetta.rs`, the `rosetta` tool). It implements the canonical `consensus.vote` and
+  `lex.call` forms. The SCRAWL docs, the Rosetta Stone, `DECISIONS.md` (new decision 7: when v1.1's operand
+  order differs from the VM's, the VM's order wins), the README and code comments now point to it instead of
+  saying the compiler still needs updating. `docs/languages/scrawl.md` also lists the few findings that apply
+  differently under SCRAWL v1.3. No analyzer behavior changed.
+
 ## v1.3.0 (December 4, 2026)
 
 New language: SCRAWL. The core still has no third-party dependencies.

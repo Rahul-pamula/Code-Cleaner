@@ -15,8 +15,10 @@ files; same language, and `.scrawl` is the extension for SCRAWL-first source suc
 
 **Canonical text forms.** On December 4, 2026, ML Innovations chose two readable forms: the
 all-named vote `consensus.vote(proposal=1, agent=0, vote=APPROVE)` and the Darmok line
-`lex.call("Heartbeat at Cafe")`. Code Cleaner reads both. The ROSETTA compiler in the SCRAWL repository
-does not yet, and needs updating to match. See [scrawl/DECISIONS.md](scrawl/DECISIONS.md).
+`lex.call("Heartbeat at Cafe")`. Code Cleaner reads both, and so does the **ROSETTA v1.3 compiler**
+that SCRAWL v1.3.0 added to the SCRAWL repository (`src/rosetta.rs` and the `rosetta` command-line
+tool; reference: [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md)). It compiles both forms to the byte strings shown on the
+Rosetta Stone. See [scrawl/DECISIONS.md](scrawl/DECISIONS.md).
 
 Companion files in this repository:
 
@@ -164,7 +166,7 @@ lexicon can write, speak or send the phrase instead of the expanded instructions
   and cannot silently disagree about what a phrase means.
 - **Text form.** ROSETTA v1.1 has no syntax for phrases or `LEX_CALL`. The canonical readable form,
   chosen by ML Innovations on December 4, 2026, is `lex.call("Heartbeat at Cafe")` (or `lex.call(id=1)`),
-  which maps to `LEX_CALL`. The ROSETTA compiler does not read it yet. The Darmok form also exists as a spoken
+  which maps to `LEX_CALL`. The ROSETTA v1.3 compiler in the SCRAWL repository compiles it. The Darmok form also exists as a spoken
   or planner phrase, as a host API call (`idioms::lex_call`, `encode_with_idioms`), and as SYNAPSE bytes.
 
 **How the Darmok form serves the latency purpose.** It is a second layer of compression on top of
@@ -198,22 +200,43 @@ Mississippi: `a + a² + b = b²` where `b = a + 1`. SCRAWL uses it for shared ba
 incremental chain updates, and an algebraic check in `C_COMMIT`. `I_VERIFY` recomputes the identity
 chain from its seed and depth.
 
-## Implementation status (as of SCRAWL v1.2)
+## Implementation status (as of SCRAWL v1.3.0, December 4, 2026)
 
-- **Rust crate** (SCRAWL v1.2): SYNAPSE encoder and decoder, identity, VM, idiom registry. The VM
-  executes 39 of the 84 base opcodes plus `LEX_CALL`; the other 45 trap with a clear error rather
-  than doing nothing.
+- **Rust crate**: SYNAPSE encoder and decoder, identity, VM, idiom registry, and (new in v1.3.0) the
+  ROSETTA v1.3 compiler and decompiler. The VM executes 39 of the 84 base opcodes plus `LEX_CALL`;
+  the other 45 trap with a clear error rather than doing nothing.
+- **ROSETTA v1.3 compiler** (`src/rosetta.rs`, [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md)): reads the ROSETTA v1.1
+  forms and the two canonical forms, decompiles to canonical text, and round-trips every instruction
+  byte for byte. It differs from v1.1 in a few deliberate places, listed in its docs:
+  - It is strict, so an unknown line is an error instead of being dropped.
+  - It expands macros in full.
+  - It checks register banks.
+  - It emits the operand order the VM runs for `state.restore`, `identity.chain` and `tensor.reduce`.
+  - It adds `loop R1: goto N` and `state.watch`.
+  - It has no readable form for `tensor.einsum`.
+  The v1.3 VM also honors `X_BRANCH` else targets, and `S_EVICT` past TR63 traps instead of panicking.
 - **Python core**: described in the SCRAWL docs, not published in the SCRAWL GitHub repositories.
   A partial copy exists locally (`identity.py`, `registers.py`, `rosetta.py`, `vm.py`, `test_v11.py`),
   without `opcodes.py` or `synapse.py`, so it does not run on its own.
-- **ROSETTA compiler**: `rosetta.py` above (ROSETTA v1.1). It has compile forms for 82 of the 84
-  opcodes; `X_LOOP` and `S_WATCH` can be decompiled but not compiled back.
+- **ROSETTA v1.1 compiler**: `rosetta.py` above (Python, unpublished). It has compile forms for 82 of
+  the 84 opcodes; `X_LOOP` and `S_WATCH` can be decompiled but not compiled back.
 
 ## What Code Cleaner checks
 
 The SCRAWL analyzer reproduces the ROSETTA v1.1 compiler's line handling and checks the result
 against the SCRAWL v1.2 VM. Every rule id starts with `scrawl-`; [rules.md](../rules.md) lists
 them all.
+
+**If you compile with SCRAWL v1.3.0 instead.** Most findings mean the same thing there. These are
+the exceptions:
+
+- Lines the v1.1 compiler would drop are compile errors in v1.3, not silent drops.
+- `scrawl-macro-truncated` does not apply, because v1.3 expands macros in full.
+- `scrawl-branch-else` does not apply, because the v1.3 VM jumps to the else target.
+- For `state.restore`, `identity.chain` and `tensor.reduce`, v1.3 puts the operands in the order
+  the VM reads.
+
+The analyzer still models v1.1 and v1.2, so the findings stay correct for those versions.
 
 | Tier | Checks |
 |------|--------|
@@ -235,7 +258,8 @@ The shared checks (placeholder text, TODO comments) also run.
   lines mix a positional `proposal_1` with named fields. ROSETTA v1.1 has no compile form for it,
   and the compiler's own form `consensus.vote(proposal_N, vote=V, evidence=R)` is misread by the v1.2
   VM. The canonical all-named form, `consensus.vote(proposal=1, agent=0, vote=APPROVE)`, is what the VM
-  runs; [`readable_round.scrawl`](../../examples/scrawl/readable_round.scrawl) is the same round written
+  runs. (The copy in `examples/scrawl/` is the original; in the SCRAWL repository, v1.3.0 rewrote these
+  three lines in the canonical form, and the program now compiles and commits.) [`readable_round.scrawl`](../../examples/scrawl/readable_round.scrawl) is the same round written
   that way, and has no findings. [`darmok.scrawl`](../../examples/scrawl/darmok.scrawl) shows the Darmok line.
 
 ---
