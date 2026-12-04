@@ -319,7 +319,7 @@ The CLI has the same switches: `--no-tree-sitter`, `--no-taint`, `--no-ai-checks
 | Rust | `.rs` | tree-sitter | pattern-based | tree-sitter engine or line-based |
 | SQL | `.sql` | tree-sitter | statement splitter | n/a |
 | HTML | `.html` `.htm` | stdlib `html.parser` (always) | - | - |
-| SCRAWL (ROSETTA text) | `.rosetta` | built-in ROSETTA v1.1 statement reader (always) | - | - |
+| SCRAWL (ROSETTA text) | `.rosetta`, `.scrawl` | built-in ROSETTA v1.1 statement reader (always) | - | - |
 
 "Pattern-based" means stripped text (comments and strings removed), brace/`end` matching and anchored
 regexes. It is what v1.1 used and still works with no dependencies, but it is less precise. See

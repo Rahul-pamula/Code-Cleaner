@@ -1,5 +1,5 @@
 """
-SCRAWL Language Analyzer (ROSETTA pseudocode, *.rosetta)
+SCRAWL Language Analyzer (ROSETTA pseudocode, *.rosetta and *.scrawl)
 ML Innovations - M. L. McKnight
 ml.innovations.research.lab@gmail.com | 662-295-2269
 Pheba, Mississippi
@@ -36,7 +36,8 @@ def _mnemonic_hint(word: str) -> Optional[str]:
 
 # --------------------------------------------------------------------------- syntax
 _PHRASE_IDS = {phrase.lower(): ident for ident, phrase in isa.LEXICON.items()}
-_NO_IDIOM_TEXT = ("ROSETTA v1.1 has no text form for idioms or LEX_CALL; send the expanded ROSETTA lines, "
+_NO_IDIOM_TEXT = ('Write the Darmok form as lex.call("<phrase>") or lex.call(id=N) (the canonical readable form; '
+                  "the ROSETTA compiler does not read it yet), or send the expanded ROSETTA lines, "
                   "or build the LEX_CALL with the host API (idioms::lex_call / encode_with_idioms)")
 
 
@@ -44,9 +45,10 @@ def _idiom_hint(text: str, first: str, line: int) -> Optional[Issue]:
     """An Idioms 1.0 phrase or a raw LEX_CALL written as a ROSETTA line."""
     ident = _PHRASE_IDS.get(' '.join(text.split()).lower())
     if ident is not None:
-        msg = f"'{isa.LEXICON[ident]}' is a SCRAWL Idioms 1.0 phrase (id {ident}), not a ROSETTA statement"
+        msg = (f"'{isa.LEXICON[ident]}' is a SCRAWL Idioms 1.0 phrase (id {ident}) written bare; "
+               f'write lex.call("{isa.LEXICON[ident]}")')
     elif first.upper() == 'LEX_CALL':
-        msg = "LEX_CALL (0x60) has no ROSETTA v1.1 text form"
+        msg = 'LEX_CALL (0x60) is written lex.call("<phrase>") or lex.call(id=N), not as a raw mnemonic'
     else:
         return None
     return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-idiom-text', _NO_IDIOM_TEXT)
@@ -67,9 +69,10 @@ def _unknown_statement(st: Dict[str, Any]) -> Issue:
         return _issue(S.HIGH, CAT_X, f"Raw mnemonic '{first}' is not ROSETTA syntax", line, 'scrawl-raw-mnemonic',
                       "Write the dotted ROSETTA form (e.g. CR0 = identity.derive(seed=0xCAFE, depth=16))")
     if text.startswith('consensus.vote(') and 'agent=' in text:
-        return _issue(S.HIGH, CAT_X, "consensus.vote with agent= has no ROSETTA v1.1 compile form", line,
-                      'scrawl-vote-form', "ROSETTA v1.1 accepts consensus.vote(proposal_N, vote=V, evidence=R); "
-                      + DROPPED)
+        return _issue(S.HIGH, CAT_X, "consensus.vote with a positional proposal_N and agent= is ambiguous and "
+                      "has no ROSETTA v1.1 compile form", line, 'scrawl-vote-form',
+                      "Name every field: consensus.vote(proposal=1, agent=0, vote=APPROVE). ROSETTA v1.1 only "
+                      "accepts the legacy consensus.vote(proposal_N, vote=V, evidence=R); " + DROPPED)
     if ' #' in text and compile_statement(text[:text.index(' #')].strip())['kind'] != 'unknown':
         return _issue(S.HIGH, CAT_X, "Inline comment needs two spaces before '#'", line, 'scrawl-comment-spacing',
                       "The compiler only strips comments that start with '  #'; " + DROPPED)
@@ -106,6 +109,9 @@ def syntax_issues(tree) -> List[Issue]:
     for st in tree['statements']:
         if st['kind'] == 'unknown':
             issues.append(_unknown_statement(st))
+        elif st['kind'] == 'canonical-invalid':
+            issues.append(_issue(S.HIGH, CAT_X, st['problem'], st['line'], st['rule'],
+                                 "See docs/languages/scrawl/DECISIONS.md for the canonical forms"))
         elif st['kind'] == 'macro' and not st['keeps']:
             macro, want, got = st['macro'], isa.MACRO_PARAMS[st['macro']], len(st['args'])
             issues.append(_issue(S.HIGH, CAT_X, f"Macro {macro} expects {want} arguments, got {got}",
@@ -115,6 +121,11 @@ def syntax_issues(tree) -> List[Issue]:
             issues.append(_bad_operand(st))
         else:
             issues += _rest_issues(st)
+            if st.get('spelling'):
+                issues.append(_issue(S.LOW, CAT_X, f"Phrase differs from the lexicon spelling '{st['spelling']}' "
+                                     "in case or spacing", st['line'], 'scrawl-idiom-spelling',
+                                     f'idioms::lookup_phrase ignores case and spacing, but write '
+                                     f'lex.call("{st["spelling"]}") so every reader and tool agrees'))
     return issues
 
 
@@ -162,14 +173,25 @@ def _macro_and_vm_issues(st) -> List[Issue]:
         issues.append(_issue(S.MEDIUM, CAT_L, f"Macro {st['macro']} expands to {ops} but compile_program keeps only "
                              "the first instruction", st['line'], 'scrawl-macro-truncated',
                              "Use expand_macro_full() or write the instructions out"))
-    if st['mnemonic'] not in isa.VM_IMPLEMENTED:
+    if st['mnemonic'] not in isa.VM_IMPLEMENTED and st['mnemonic'] != 'LEX_CALL':
         issues.append(_issue(S.MEDIUM, CAT_L, f"{st['mnemonic']} compiles but traps in the SCRAWL v1.2 VM",
                              st['line'], 'scrawl-vm-trap', "Only 39 of the 84 opcodes execute in v1.2 (CHANGELOG)"))
-    if st['mnemonic'] == 'C_VOTE' and st['kind'] == 'instr':
-        issues.append(_issue(S.HIGH, CAT_L, "ROSETTA v1.1 vote operands are read by the v1.2 VM as "
-                             "(proposal, agent, vote)", st['line'], 'scrawl-vote-operand-order',
+    if st['mnemonic'] == 'C_VOTE' and st['kind'] == 'instr' and st.get('form') == 'canonical':
+        if st.get('evidence'):
+            issues.append(_issue(S.INFO, CAT_L, "evidence= has no slot in the v1.2 C_VOTE layout "
+                                 "(proposal, agent, vote), so it is not carried", st['line'],
+                                 'scrawl-vote-evidence-dropped', "Drop evidence= or keep it only as documentation"))
+    elif st['mnemonic'] == 'C_VOTE' and st['kind'] == 'instr':
+        issues.append(_issue(S.HIGH, CAT_L, "Legacy ROSETTA v1.1 vote form: the v1.2 VM reads its operands as "
+                             "(proposal, agent, vote), not (proposal, vote, evidence)", st['line'],
+                             'scrawl-vote-operand-order',
                              "The vote value becomes the agent id and the evidence register number becomes the "
-                             "vote; confirm which C_VOTE layout the compiler should emit"))
+                             "vote. Write consensus.vote(proposal=1, agent=0, vote=APPROVE), which states every "
+                             "field and maps to the layout the VM runs"))
+    if st['mnemonic'] == 'LEX_CALL' and st.get('lex_id') == 4:
+        issues.append(_issue(S.HIGH, CAT_L, "Silent Retransmit is a host-level delta-compressor idiom: LEX_CALL "
+                             "with id 4 traps in the v1.2 VM", st['line'], 'scrawl-idiom-host-level',
+                             "Use the host DeltaCompressor, or one of ids 1-3"))
     return issues
 
 
@@ -324,7 +346,9 @@ def architecture_issues(analyzer, tree) -> List[Issue]:
     """Opt-in structure rules."""
     issues = []
     ins = tree['instructions']
-    if ins and ins[-1]['mnemonic'] not in ('X_HALT', 'X_RETURN'):
+    # idioms 1-3 expand to programs that end in halt (idioms.rs)
+    ends_in_idiom = ins and ins[-1]['mnemonic'] == 'LEX_CALL' and ins[-1].get('lex_id') in (1, 2, 3)
+    if ins and not ends_in_idiom and ins[-1]['mnemonic'] not in ('X_HALT', 'X_RETURN'):
         issues += analyzer.style('scrawl-missing-halt', CAT_A, "Program does not end with halt",
                                  ins[-1]['line'], suggestion="End the program with 'halt'")
     first = next((ln.strip() for ln in tree['lines'] if ln.strip()), '')

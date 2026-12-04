@@ -9,7 +9,14 @@ compression derived from the ML Identity equation. One agent compiles intent int
 instructions, and the receiving agent executes them directly on a register-based VM.
 
 SCRAWL was created by M. L. McKnight / ML Innovations Research Lab (Pheba, Mississippi, 2026).
-Code Cleaner analyzes SCRAWL source written in its readable form, ROSETTA (`.rosetta` files).
+Code Cleaner analyzes SCRAWL source written in its readable form, ROSETTA (`.rosetta` or `.scrawl`
+files; same language, and `.scrawl` is the extension for SCRAWL-first source such as
+[Code-Cleaner-SCRAWL](https://github.com/ZodiacDog/Code-Cleaner-SCRAWL)).
+
+**Canonical text forms.** On December 4, 2026, ML Innovations chose two readable forms: the
+all-named vote `consensus.vote(proposal=1, agent=0, vote=APPROVE)` and the Darmok line
+`lex.call("Heartbeat at Cafe")`. Code Cleaner reads both. The ROSETTA compiler in the SCRAWL repository
+does not yet, and needs updating to match. See [scrawl/DECISIONS.md](scrawl/DECISIONS.md).
 
 Companion files in this repository:
 
@@ -155,9 +162,10 @@ lexicon can write, speak or send the phrase instead of the expanded instructions
   version and each idiom's id, phrase and expansion. Agents fold it into their handshake key with
   `derive_shared_key_with_lexicon`. Agents with different lexicons therefore derive different keys
   and cannot silently disagree about what a phrase means.
-- **No ROSETTA text form.** ROSETTA v1.1 has no syntax for phrases or `LEX_CALL`. The Darmok form
-  exists as a spoken or planner phrase, as a host API call (`idioms::lex_call`,
-  `encode_with_idioms`), and as SYNAPSE bytes, but not as a `.rosetta` line.
+- **Text form.** ROSETTA v1.1 has no syntax for phrases or `LEX_CALL`. The canonical readable form,
+  chosen by ML Innovations on December 4, 2026, is `lex.call("Heartbeat at Cafe")` (or `lex.call(id=1)`),
+  which maps to `LEX_CALL`. The ROSETTA compiler does not read it yet. The Darmok form also exists as a spoken
+  or planner phrase, as a host API call (`idioms::lex_call`, `encode_with_idioms`), and as SYNAPSE bytes.
 
 **How the Darmok form serves the latency purpose.** It is a second layer of compression on top of
 the binary format, applied in two places:
@@ -209,7 +217,7 @@ them all.
 
 | Tier | Checks |
 |------|--------|
-| Syntax | Lines the compiler would drop or reject: unknown statements, raw mnemonics (`I_DERIVE ...`), decompile-only forms, one-space inline comments, operands that do not convert (bad register names, unknown mode names), wrong macro arity, text the compiler ignores, and Idioms 1.0 phrases or raw `LEX_CALL` written as ROSETTA lines (no text form exists). |
+| Syntax | Lines the compiler would drop or reject: unknown statements, raw mnemonics (`I_DERIVE ...`), decompile-only forms, one-space inline comments, operands that do not convert (bad register names, unknown mode names), wrong macro arity, text the compiler ignores, malformed or ambiguous `consensus.vote` and `lex.call` lines, unknown idiom phrases or ids, and Idioms 1.0 phrases or raw `LEX_CALL` written bare instead of as `lex.call(...)`. |
 | Logic | Register indices outside their bank, register prefixes the VM does not use for that operand, opcodes that trap in the v1.2 VM, macros truncated to their first instruction, the `C_VOTE` operand order (below), branch targets past the end, ignored `else` targets, agent-list items that are not `agent_N`, proposals or baselines that were never created, code after `halt`. |
 | Performance | Instructions that add wire bytes without effect (`nop`, re-deriving the same baseline). Opt-in: sequences that match a SCRAWL Idioms 1.0 phrase and could be sent as one `LEX_CALL`. |
 | Security | Tensor or context register indices past the bank, which the v1.2 VM does not bounds-check (CWE-129); a consensus commit with no identity verification first (CWE-306); a quorum of 0 or less; a verification result that is never checked (CWE-252). |
@@ -224,11 +232,11 @@ The shared checks (placeholder text, TODO comments) also run.
   the fingerprint in `R10`), and, with style rules on, the program matches the "Named Heartbeat"
   idiom.
 - `consensus_round.rosetta`: its three `consensus.vote(proposal_1, agent=agent_N, vote=APPROVE)`
-  lines have no ROSETTA v1.1 compile form. The compiler accepts
-  `consensus.vote(proposal_N, vote=V, evidence=R)` and emits `(proposal, vote, evidence)`, while
-  the v1.2 VM reads three operands as `(proposal, agent, vote)`. The example's form matches the VM
-  but not the compiler; the compiler's form compiles but is misread by the VM
-  (`scrawl-vote-operand-order`). One of the two needs to change.
+  lines mix a positional `proposal_1` with named fields. ROSETTA v1.1 has no compile form for it,
+  and the compiler's own form `consensus.vote(proposal_N, vote=V, evidence=R)` is misread by the v1.2
+  VM. The canonical all-named form, `consensus.vote(proposal=1, agent=0, vote=APPROVE)`, is what the VM
+  runs; [`readable_round.scrawl`](../../examples/scrawl/readable_round.scrawl) is the same round written
+  that way, and has no findings. [`darmok.scrawl`](../../examples/scrawl/darmok.scrawl) shows the Darmok line.
 
 ---
 
