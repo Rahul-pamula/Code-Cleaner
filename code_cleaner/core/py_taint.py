@@ -352,6 +352,47 @@ class PyTaint:
         out.sort(key=lambda n: (getattr(n, 'lineno', 0), getattr(n, 'col_offset', 0)))
         return out
 
+    def _apply_binding(self, n: ast.AST, env: Dict[str, Taint]) -> None:
+        """Update `env` for one assignment-like node (Assign, AnnAssign, AugAssign, for, with, walrus)."""
+        if isinstance(n, ast.Assign):
+            t = self.taint_of(n.value, env)
+            for tg in n.targets:
+                kill = not any(isinstance(x, ast.Subscript) for x in ast.walk(tg))
+                self.bind(self.targets(tg), t, env, kill=kill)
+        elif isinstance(n, ast.AnnAssign) and n.value is not None:
+            self.bind(self.targets(n.target), self.taint_of(n.value, env), env)
+        elif isinstance(n, ast.AugAssign):
+            t = self.taint_of(n.value, env)
+            if t:
+                self.bind(self.targets(n.target), t, env, kill=False)
+        elif isinstance(n, ast.NamedExpr):
+            self.bind(self.targets(n.target), self.taint_of(n.value, env), env)
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            t = self.taint_of(n.iter, env)
+            if t:
+                self.bind(self.targets(n.target), t, env, kill=False)
+        elif isinstance(n, ast.withitem) and n.optional_vars is not None:
+            self.bind(self.targets(n.optional_vars), self._with_taint(n, env), env)
+
+    def _with_taint(self, n: ast.withitem, env: Dict[str, Taint]) -> Optional[Taint]:
+        """Taint of the `as` target of a with-item (an opened file counts as local file contents)."""
+        t = self.taint_of(n.context_expr, env)
+        if t is None and isinstance(n.context_expr, ast.Call) and dotted(n.context_expr.func) in ('open', 'io.open'):
+            t = ('file contents', n.context_expr.lineno, True)
+        return t
+
+    def _apply_container_mutation(self, n: ast.Call, env: Dict[str, Taint]) -> None:
+        """Container mutation: lst.append(tainted), d.update(tainted) taints the container."""
+        if not (isinstance(n.func, ast.Attribute)
+                and n.func.attr in ('append', 'extend', 'insert', 'update', 'add', 'setdefault')):
+            return
+        t = None
+        for a in n.args:
+            t = t or self.taint_of(a, env)
+        k = _name_key(n.func.value)
+        if t and k:
+            env[k] = t
+
     def _run_scope(
         self,
         scope,
@@ -366,40 +407,14 @@ class PyTaint:
         for rnd in (0, 1):
             record = rnd == 1
             for n in nodes:
-                if isinstance(n, ast.Assign):
-                    t = self.taint_of(n.value, env)
-                    for tg in n.targets:
-                        self.bind(self.targets(tg), t, env, kill=not any(isinstance(x, ast.Subscript) for x in ast.walk(tg)))
-                elif isinstance(n, ast.AnnAssign) and n.value is not None:
-                    self.bind(self.targets(n.target), self.taint_of(n.value, env), env)
-                elif isinstance(n, ast.AugAssign):
-                    t = self.taint_of(n.value, env)
-                    if t:
-                        self.bind(self.targets(n.target), t, env, kill=False)
-                elif isinstance(n, ast.NamedExpr):
-                    self.bind(self.targets(n.target), self.taint_of(n.value, env), env)
-                elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
-                    t = self.taint_of(n.iter, env)
-                    if t:
-                        self.bind(self.targets(n.target), t, env, kill=False)
-                elif isinstance(n, ast.withitem) and n.optional_vars is not None:
-                    t = self.taint_of(n.context_expr, env)
-                    if t is None and isinstance(n.context_expr, ast.Call) and dotted(n.context_expr.func) in ('open', 'io.open'):
-                        t = ('file contents', n.context_expr.lineno, True)
-                    self.bind(self.targets(n.optional_vars), t, env)
-                elif isinstance(n, ast.Call):
-                    # container mutation: lst.append(tainted), d.update(tainted)
-                    if isinstance(n.func, ast.Attribute) and n.func.attr in ('append', 'extend', 'insert', 'update', 'add', 'setdefault'):
-                        t = None
-                        for a in n.args:
-                            t = t or self.taint_of(a, env)
-                        k = _name_key(n.func.value)
-                        if t and k:
-                            env[k] = t
-                    if record:
-                        self._check_sink(n, env, sink_collector=sink_collector)
-                        if sink_collector is None:
-                            self._check_interproc(n, env, caller_label, caller_scope, enclosing_class)
+                if not isinstance(n, ast.Call):
+                    self._apply_binding(n, env)
+                    continue
+                self._apply_container_mutation(n, env)
+                if record:
+                    self._check_sink(n, env, sink_collector=sink_collector)
+                    if sink_collector is None:
+                        self._check_interproc(n, env, caller_label, caller_scope, enclosing_class)
         return env
 
     def _resolve_callee(
@@ -425,6 +440,22 @@ class PyTaint:
             return self._class_methods.get(enclosing_class, {}).get(call.func.attr)
         return None
 
+    @staticmethod
+    def _summary_arg(call: ast.Call, entry: SummaryEntry) -> Optional[ast.AST]:
+        """The call-site argument node bound to the summarized parameter, if the call supplies it."""
+        pos_idx, kw_name = entry[0], entry[1]
+        first_starred = next(
+            (i for i, a in enumerate(call.args) if isinstance(a, ast.Starred)),
+            len(call.args),
+        )
+        if pos_idx is not None and pos_idx < first_starred:
+            return call.args[pos_idx]
+        if kw_name is not None:
+            for k in call.keywords:
+                if k.arg == kw_name:
+                    return k.value
+        return None
+
     def _check_interproc(
         self,
         call: ast.Call,
@@ -437,23 +468,13 @@ class PyTaint:
         fn = self._resolve_callee(call, caller_scope, enclosing_class)
         if fn is None or fn not in self._summaries:
             return
-        first_starred = next(
-            (i for i, a in enumerate(call.args) if isinstance(a, ast.Starred)),
-            len(call.args),
-        )
-        kw_map = {k.arg: k.value for k in call.keywords if k.arg is not None}
-        for pos_idx, kw_name, param_name, kind, sink_name, sink_line in self._summaries[fn]:
-            arg_node = None
-            if pos_idx is not None and pos_idx < first_starred:
-                arg_node = call.args[pos_idx]
-            elif kw_name is not None and kw_name in kw_map:
-                arg_node = kw_map[kw_name]
+        for entry in self._summaries[fn]:
+            _, _, param_name, kind, sink_name, sink_line = entry
+            arg_node = self._summary_arg(call, entry)
             if arg_node is None:
                 continue
             t = self.taint_of(arg_node, env)
-            if t is None:
-                continue
-            if kind in REMOTE_ONLY and t[2]:
+            if t is None or (kind in REMOTE_ONLY and t[2]):
                 continue
             trace: Trace = [
                 {'line': t[1], 'note': f"untrusted source: {t[0]}"},
@@ -464,6 +485,68 @@ class PyTaint:
             return
 
     # ---- sinks ----
+    @staticmethod
+    def _safe_yaml_loader(call: ast.Call) -> bool:
+        """True for yaml.load(..., Loader=SafeLoader/BaseLoader-style)."""
+        loader = [k for k in call.keywords if k.arg == 'Loader']
+        return bool(loader) and ('Safe' in dotted(loader[0].value) or 'Base' in dotted(loader[0].value))
+
+    def _subprocess_spec(
+        self,
+        call: ast.Call,
+        env: Dict[str, Taint],
+        name: str,
+        sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]],
+    ) -> Optional[Tuple[str, Optional[Tuple[int, ...]]]]:
+        """(kind, positions) for a subprocess call, or None when it was handled here or is not injectable."""
+        shell = any(k.arg == 'shell' and isinstance(k.value, ast.Constant) and k.value.value is True
+                    for k in call.keywords)
+        if not shell and call.args and isinstance(call.args[0], (ast.List, ast.Tuple)):
+            # argument list without a shell: only a tainted program name is injection
+            elts = call.args[0].elts
+            t = self.taint_of(elts[0], env) if elts else None
+            if t:
+                self._add('command-injection', name, call.lineno, t, sink_collector=sink_collector)
+            return None
+        if not shell and call.args and _fixed_program(call.args[0]):
+            # shlex.split("prog --flag " + x): the program is a literal, no shell is
+            # involved, so input can only add arguments (not reported as injection)
+            return None
+        return 'command-injection', (0,)
+
+    def _sink_spec(
+        self,
+        call: ast.Call,
+        env: Dict[str, Taint],
+        name: str,
+        sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]],
+    ) -> Optional[Tuple[str, Optional[Tuple[int, ...]]]]:
+        """(kind, tainted argument positions) when `call` is a sink worth checking, else None."""
+        if name in SINKS:
+            if name == 'yaml.load' and self._safe_yaml_loader(call):
+                return None
+            return SINKS[name]
+        if name.startswith('subprocess.') and name.split('.')[-1] in SUBPROCESS:
+            return self._subprocess_spec(call, env, name, sink_collector)
+        if name in SPAWN:
+            return 'command-injection', (0, 1)
+        if isinstance(call.func, ast.Attribute) and call.func.attr in SQL_METHODS:
+            # execute("... %s", (param,)) is parameterized: only arg 0 matters, and a bare
+            # tainted name passed as the whole query still counts
+            return 'sql-injection', (0,)
+        return None
+
+    @staticmethod
+    def _sink_candidates(call: ast.Call, kind: str, positions: Optional[Tuple[int, ...]]) -> List[ast.AST]:
+        """Argument nodes of `call` that can carry taint for a sink of this kind."""
+        args = list(call.args)
+        cands = args if positions is None else [args[i] for i in positions if i < len(args)]
+        if kind == 'ssrf':
+            cands += [k.value for k in call.keywords if k.arg in ('url',)]
+        if kind == 'path-traversal':
+            cands += [k.value for k in call.keywords if k.arg in ('file', 'path', 'filename', 'path_or_file')]
+        return cands
+
     def _check_sink(
         self,
         call: ast.Call,
@@ -471,53 +554,20 @@ class PyTaint:
         sink_collector: Optional[List[Tuple[str, str, int, Taint, Optional[Trace]]]] = None,
     ) -> None:
         name = dotted(call.func)
-        line = call.lineno
-        kind = None
-        positions: Optional[Tuple[int, ...]] = None
-        if name in SINKS:
-            kind, positions = SINKS[name]
-            if name in ('yaml.load',):
-                loader = [k for k in call.keywords if k.arg == 'Loader']
-                if loader and ('Safe' in dotted(loader[0].value) or 'Base' in dotted(loader[0].value)):
-                    return
-        elif name.startswith('subprocess.') and name.split('.')[-1] in SUBPROCESS:
-            shell = any(k.arg == 'shell' and isinstance(k.value, ast.Constant) and k.value.value is True
-                        for k in call.keywords)
-            kind, positions = 'command-injection', (0,)
-            if not shell and call.args and isinstance(call.args[0], (ast.List, ast.Tuple)):
-                # argument list without a shell: only a tainted program name is injection
-                elts = call.args[0].elts
-                t = self.taint_of(elts[0], env) if elts else None
-                if t:
-                    self._add('command-injection', name, line, t, sink_collector=sink_collector)
-                return
-            if not shell and call.args and _fixed_program(call.args[0]):
-                # shlex.split("prog --flag " + x): the program is a literal, no shell is
-                # involved, so input can only add arguments (not reported as injection)
-                return
-        elif name in SPAWN:
-            kind, positions = 'command-injection', (0, 1)
-        elif isinstance(call.func, ast.Attribute) and call.func.attr in SQL_METHODS:
-            kind, positions = 'sql-injection', (0,)
-            # execute("... %s", (param,)) is parameterized: only arg 0 matters, and a bare
-            # tainted name passed as the whole query still counts
-        if kind is None:
+        spec = self._sink_spec(call, env, name, sink_collector)
+        if spec is None:
             return
-        args = list(call.args)
-        cands = args if positions is None else [args[i] for i in positions if i < len(args)]
-        if kind == 'ssrf':
-            cands += [k.value for k in call.keywords if k.arg in ('url',)]
-        if kind == 'path-traversal':
-            cands += [k.value for k in call.keywords if k.arg in ('file', 'path', 'filename', 'path_or_file')]
-        for a in cands:
+        kind, positions = spec
+        for a in self._sink_candidates(call, kind, positions):
             t = self.taint_of(a, env)
-            if t is not None:
-                if kind in REMOTE_ONLY and t[2]:
-                    continue
-                if kind == 'path-traversal' and name in ('open', 'io.open') and isinstance(a, ast.Constant):
-                    continue
-                self._add(kind, name, line, t, sink_collector=sink_collector)
-                return
+            if t is None:
+                continue
+            if kind in REMOTE_ONLY and t[2]:
+                continue
+            if kind == 'path-traversal' and name in ('open', 'io.open') and isinstance(a, ast.Constant):
+                continue
+            self._add(kind, name, call.lineno, t, sink_collector=sink_collector)
+            return
 
     def _add(
         self,
