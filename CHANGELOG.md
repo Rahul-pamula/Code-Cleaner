@@ -8,7 +8,9 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ---
 
-## Unreleased
+## v1.3.0 (December 4, 2026)
+
+New language: SCRAWL. The core still has no third-party dependencies.
 
 - **SCRAWL readable forms** (ML Innovations decision, December 4, 2026; `docs/languages/scrawl/DECISIONS.md`).
   Code Cleaner now reads two canonical text forms: the all-named vote
@@ -25,7 +27,7 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 - **New language: SCRAWL** (Structured Compressed Runtime for Agent-to-Agent Workload Language), ML Innovations
   Research Lab's binary instruction set for agent-to-agent communication, created to combat latency. Code Cleaner
   reads its ROSETTA text form (`.rosetta`, `--language scrawl`) the way the ROSETTA v1.1 compiler does and checks
-  it against the SCRAWL v1.2 VM: 31 `scrawl-*` rules across the five tiers (dropped or rejected lines, register
+  it against the SCRAWL v1.2 VM: 38 `scrawl-*` rules (31 at first, 7 added with the readable forms below) across the five tiers (dropped or rejected lines, register
   banks and bounds, opcodes that trap, the `C_VOTE` operand order, branch targets, wire-byte waste, identity
   verification before consensus, Idioms 1.0 phrases or `LEX_CALL` written as ROSETTA lines). New docs: `docs/languages/scrawl.md` (the language, its purpose, measured wire
   sizes) and `docs/languages/scrawl/ROSETTA_STONE.md` (all 84 opcodes as ROSETTA text, mnemonic and SYNAPSE

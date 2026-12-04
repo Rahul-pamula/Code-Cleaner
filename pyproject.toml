@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "code-cleaner"
-version = "1.2.1"
+version = "1.3.0"
 description = "Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code. Multi-language static analyzer with taint tracking, AI-generated-code checks, SARIF output and an LLM fix loop."
 readme = "README.md"
 license = "Apache-2.0"
