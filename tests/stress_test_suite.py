@@ -155,6 +155,8 @@ class StressTestSuite:
             (Language.RUBY, "def m(a)\n  a\nend\n" * 2000, "6000-line Ruby"),
             (Language.RUST, "fn f(a: i32) -> i32 {\n    a\n}\n" * 2000, "6000-line Rust"),
             (Language.HTML, "<div><p>x</p></div>\n" * 5000, "5000-line HTML"),
+            (Language.SCRAWL, "CR0 = identity.derive(seed=0xCAFE, depth=16)\nR1 = identity.verify(CR0, R0)\n"
+             "yield R1\n" * 2000, "6000-line SCRAWL"),
         ]
         
         for language, code, description in tests:
@@ -223,6 +225,7 @@ class StressTestSuite:
             (Language.PYTHON, "\n".join([f'cursor.execute("SELECT * FROM users WHERE id=" + str({i}))' for i in range(50)]), "50 SQL injections"),
             (Language.RUST, "\n".join([f"let x{i} = something().unwrap();" for i in range(100)]), "100 unwrap()"),
             (Language.HTML, "\n".join([f'<button onclick="dangerous{i}()">Click</button>' for i in range(300)]), "300 XSS risks"),
+            (Language.SCRAWL, "\n".join([f"TR{64 + i} = tensor.fill(value=1.0)" for i in range(300)]), "300 SCRAWL register overflows"),
         ]
         
         for language, code, description in tests:

@@ -25,6 +25,7 @@ STYLES = {
     'ruby':   dict(line=('#',), block=(), strings=('"', "'", '`'), multiline=('"', "'", '`')),
     'sql':    dict(line=('--',), block=(('/*', '*/'),), strings=("'",), multiline=("'",), doubling=True),
     'html':   dict(line=(), block=(('<!--', '-->'),), strings=(), multiline=()),
+    'scrawl': dict(line=('#',), block=(), strings=(), multiline=()),
 }
 
 

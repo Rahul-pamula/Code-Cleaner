@@ -31,6 +31,7 @@ CATS = {c.name: c for c in IssueCategory}
 LANG_OF_FILE = {
     'python': 'Python', 'javascript': 'JavaScript', 'java': 'Java', 'csharp': 'C#', 'cpp': 'C++',
     'sql': 'SQL', 'go': 'Go', 'ruby': 'Ruby', 'rust': 'Rust', 'html': 'HTML',
+    'scrawl': 'SCRAWL',
 }
 
 

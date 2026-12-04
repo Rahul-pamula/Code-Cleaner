@@ -10,7 +10,15 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ## Unreleased
 
-Nothing yet.
+- **New language: SCRAWL** (Structured Compressed Runtime for Agent-to-Agent Workload Language), ML Innovations
+  Research Lab's binary instruction set for agent-to-agent communication, created to combat latency. Code Cleaner
+  reads its ROSETTA text form (`.rosetta`, `--language scrawl`) the way the ROSETTA v1.1 compiler does and checks
+  it against the SCRAWL v1.2 VM: 30 `scrawl-*` rules across the five tiers (dropped or rejected lines, register
+  banks and bounds, opcodes that trap, the `C_VOTE` operand order, branch targets, wire-byte waste, identity
+  verification before consensus). New docs: `docs/languages/scrawl.md` (the language, its purpose, measured wire
+  sizes) and `docs/languages/scrawl/ROSETTA_STONE.md` (all 84 opcodes as ROSETTA text, mnemonic and SYNAPSE
+  bytes). SCRAWL's three self-hosted ROSETTA programs are in `examples/scrawl/`. SCRAWL created by M. L.
+  McKnight / ML Innovations Research Lab; Code Cleaner support by Korg (AI assistant, Grok Bot).
 
 ## v1.2.1 (November 28, 2026)
 

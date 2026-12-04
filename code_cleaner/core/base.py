@@ -26,6 +26,7 @@ class Language(Enum):
     RUBY = "ruby"
     RUST = "rust"
     HTML = "html"
+    SCRAWL = "scrawl"
 
 
 # File extension -> Language (used by CodeCleaner.detect_language / analyze_file)
@@ -42,6 +43,7 @@ EXTENSION_MAP = {
     '.rb': Language.RUBY,
     '.rs': Language.RUST,
     '.html': Language.HTML, '.htm': Language.HTML,
+    '.rosetta': Language.SCRAWL,
 }
 
 

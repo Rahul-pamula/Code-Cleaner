@@ -41,7 +41,7 @@ CAT_A = IssueCategory.ARCHITECTURE
 
 STYLE_OF = {Language.PYTHON: 'python', Language.JAVASCRIPT: 'js', Language.JAVA: 'c', Language.CSHARP: 'c',
             Language.CPP: 'c', Language.SQL: 'sql', Language.GO: 'go', Language.RUBY: 'ruby',
-            Language.RUST: 'rust', Language.HTML: 'html'}
+            Language.RUST: 'rust', Language.HTML: 'html', Language.SCRAWL: 'scrawl'}
 
 
 def _issue(sev, cat, msg, line, rule, sugg=None, cwe=None, code=''):
@@ -815,7 +815,7 @@ def text_checks(lang: Language, code: str, existing: List[Issue]) -> List[Issue]
     issues += comment_checks(code, style)
     issues += string_placeholder_checks(code, style)
     issues += secret_checks(code, style, existing)
-    if lang in (Language.HTML, Language.SQL):
+    if lang in (Language.HTML, Language.SQL, Language.SCRAWL):
         return issues
     try:
         stripped = strip_code(code, style, keep_strings=True)
