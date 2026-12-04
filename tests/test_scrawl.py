@@ -61,7 +61,26 @@ RULE_CASES = [
                                       "R1 = consensus.commit(proposal_1)\n", 2),
     ('scrawl-weak-quorum', HEAD + "consensus.propose(proposal_1, data=R1, agents=[agent_0])\n"
                            "consensus.quorum(proposal_1, threshold=0)\n" + TAIL, 5),
+    ('scrawl-idiom-text', HEAD + "Heartbeat at Cafe\n" + TAIL, 4),
+    ('scrawl-idiom-text', HEAD + "  the   round AT two \n" + TAIL, 4),
+    ('scrawl-idiom-text', HEAD + "LEX_CALL 1 0xCAFE 16\n" + TAIL, 4),
 ]
+
+# Expanded ROSETTA v1.1 text of the executable Idioms 1.0 built-ins (src/idioms.rs, default params),
+# as listed in docs/languages/scrawl/ROSETTA_STONE.md, and the mnemonics idioms::expand emits.
+DARMOK_EXPANSIONS = {
+    'Heartbeat at Cafe': ("CR0 = identity.derive(seed=0xCAFE, depth=16)\nR1 = identity.verify(CR0, R0)\n"
+                          "yield R1\nhalt\n", ['I_DERIVE', 'I_VERIFY', 'X_YIELD', 'X_HALT']),
+    'Named Heartbeat': ("CR0 = identity.derive(seed=0xCAFE, depth=16)\nR1 = identity.verify(CR0, R0)\n"
+                        "R2 = identity.fingerprint(CR0)\nyield R1\nhalt\n",
+                        ['I_DERIVE', 'I_VERIFY', 'I_FINGERPRINT', 'X_YIELD', 'X_HALT']),
+    'The Round at Two': ("consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])\n"
+                         "consensus.quorum(proposal_1, threshold=0.5)\n"
+                         "consensus.vote(proposal_1, vote=APPROVE, evidence=R0)\n"
+                         "consensus.vote(proposal_1, vote=REJECT, evidence=R0)\n"
+                         "R1 = consensus.commit(proposal_1)\nhalt\n",
+                         ['C_PROPOSE', 'C_QUORUM', 'C_VOTE', 'C_VOTE', 'C_COMMIT', 'X_HALT']),
+}
 
 STYLE_CASES = [
     ('scrawl-idiom-available', HEAD + TAIL, 2),
@@ -93,6 +112,35 @@ class TestSCRAWLRegistration(unittest.TestCase):
         stone = (ROOT / 'docs' / 'languages' / 'scrawl' / 'ROSETTA_STONE.md').read_text(encoding='utf-8')
         rows = re.findall(r'^\| `0x([0-9A-F]{2})` \| `(\w+)` \|', stone, re.M)
         self.assertEqual({int(b, 16): m for b, m in rows}, isa.OPCODES)
+
+
+class TestSCRAWLDarmok(unittest.TestCase):
+    """The Idioms 1.0 (Darmok) layer: lexicon table, Rosetta Stone rows, expanded text."""
+
+    def test_lexicon_matches_idioms_rs(self):
+        self.assertEqual(isa.LEXICON, {1: 'Heartbeat at Cafe', 2: 'Named Heartbeat',
+                                       3: 'The Round at Two', 4: 'Silent Retransmit'})
+
+    def test_rosetta_stone_translates_every_idiom(self):
+        stone = (ROOT / 'docs' / 'languages' / 'scrawl' / 'ROSETTA_STONE.md').read_text(encoding='utf-8')
+        rows = re.findall(r'^\| (\d+) \| \*\*(.+?)\*\* \|', stone, re.M)
+        self.assertEqual({int(i): p for i, p in rows}, isa.LEXICON)
+        for ident in (1, 2, 3):
+            self.assertRegex(stone, rf'`60 0[37] 01 0{ident} ')
+
+    def test_expanded_text_compiles_to_the_idiom_body(self):
+        for phrase, (code, mnemonics) in DARMOK_EXPANSIONS.items():
+            tree = SCRAWLParser().parse(code)
+            self.assertEqual([s['mnemonic'] for s in tree['instructions']], mnemonics, phrase)
+
+    def test_heartbeat_expansions_have_no_findings(self):
+        cc = CodeCleaner()
+        for phrase in ('Heartbeat at Cafe', 'Named Heartbeat'):
+            self.assertEqual(cc.analyze(DARMOK_EXPANSIONS[phrase][0], Language.SCRAWL).issues, [], phrase)
+
+    def test_round_at_two_text_flags_the_vote_layout(self):
+        issues = CodeCleaner().analyze(DARMOK_EXPANSIONS['The Round at Two'][0], Language.SCRAWL).issues
+        self.assertEqual([i.line for i in issues if i.rule_id == 'scrawl-vote-operand-order'], [3, 4])
 
 
 class TestSCRAWLParser(unittest.TestCase):

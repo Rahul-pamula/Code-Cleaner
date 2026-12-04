@@ -127,6 +127,62 @@ The three programs in [`examples/scrawl/`](../../examples/scrawl/) are SCRAWL's 
 programs (`self/programs/` in the SCRAWL repository): an identity chain check, a full
 propose → vote → commit consensus round, and an identity-verified attention pipeline.
 
+## The Darmok layer: SCRAWL Idioms 1.0
+
+SCRAWL has two forms. The first is full SCRAWL: one instruction per step. The second is the
+**Darmok form**, as the SCRAWL docs call it. It is "Darmok-style phrase speech": a short named
+idiom stands for a whole multi-step command sequence. Agents that share the **SCRAWL Idioms 1.0**
+lexicon can write, speak or send the phrase instead of the expanded instructions.
+
+- **Lexicon.** `src/idioms.rs` defines four ids:
+  1. "Heartbeat at Cafe"
+  2. "Named Heartbeat"
+  3. "The Round at Two"
+  4. "Silent Retransmit"
+
+  Ids 1–3 expand to fixed VM programs. Id 4 is host-level: a second
+  `DeltaCompressor::compress()` of an unchanged buffer. `docs/IDIOMS.md` also specifies phrases
+  5–16 for a later revision. They have no id or frozen expansion yet, and must not be sent as
+  `LEX_CALL`.
+- **Wire form.** A phrase travels as one `LEX_CALL` instruction: opcode `0x60`, the idiom id, then
+  its parameters. The frame sets flag `0x01` (`SYNAPSE_FLAG_LEXICON`). `pack_idioms` replaces
+  known sequences with `LEX_CALL`, trying the longest match first. Expansion is always legal
+  SYNAPSE, so a sender that is unsure what the receiver knows sends the expanded list instead.
+- **Execution.** The v1.2 VM expands `LEX_CALL` at run time with `idioms::expand` and runs the
+  result against the same registers. A wrong id traps; it is never a silent no-op. That covers an
+  unknown id, a host-level id, or an expansion error.
+- **Agreement.** Each lexicon has a fingerprint, an 8-byte SHA-256 prefix over the lexicon name and
+  version and each idiom's id, phrase and expansion. Agents fold it into their handshake key with
+  `derive_shared_key_with_lexicon`. Agents with different lexicons therefore derive different keys
+  and cannot silently disagree about what a phrase means.
+- **No ROSETTA text form.** ROSETTA v1.1 has no syntax for phrases or `LEX_CALL`. The Darmok form
+  exists as a spoken or planner phrase, as a host API call (`idioms::lex_call`,
+  `encode_with_idioms`), and as SYNAPSE bytes, but not as a `.rosetta` line.
+
+**How the Darmok form serves the latency purpose.** It is a second layer of compression on top of
+the binary format, applied in two places:
+
+- **The wire.** Measured with the v1.2 Rust encoder:
+
+  | Idiom | Expanded frame | `LEX_CALL` frame | Smaller by |
+  |-------|---------------:|-----------------:|-----------:|
+  | Heartbeat at Cafe | 40 B | 26 B | 35.0% |
+  | Named Heartbeat | 46 B | 26 B | 43.5% |
+  | The Round at Two | 63 B | 39 B | 38.1% |
+
+  "Silent Retransmit" covers the case where the state hasn't changed: it resends an unchanged
+  50-byte payload in 3 bytes.
+- **The text that planners and agents produce.** "Heartbeat at Cafe" is 17 bytes, while its four
+  ROSETTA lines are 88 bytes.
+
+Fewer bytes to send means less to transmit and less to parse on the receiving side. The receiving
+VM expands the phrase locally, from a lexicon both sides have already agreed on. As elsewhere on
+this page, these are size measurements. The SCRAWL sources publish no end-to-end timing figures.
+
+The [Rosetta Stone](scrawl/ROSETTA_STONE.md#the-darmok-form-scrawl-idioms-10) lines up each idiom
+three ways: the phrase, its `LEX_CALL` bytes, and the expanded ROSETTA text with mnemonics and
+bytes. It also includes a run on the VM showing both forms give the same result.
+
 ## The ML Identity
 
 SCRAWL's mathematical foundation, discovered by M. L. McKnight in 1999 at Raymond High School,
@@ -153,7 +209,7 @@ them all.
 
 | Tier | Checks |
 |------|--------|
-| Syntax | Lines the compiler would drop or reject: unknown statements, raw mnemonics (`I_DERIVE ...`), decompile-only forms, one-space inline comments, operands that do not convert (bad register names, unknown mode names), wrong macro arity, text the compiler ignores. |
+| Syntax | Lines the compiler would drop or reject: unknown statements, raw mnemonics (`I_DERIVE ...`), decompile-only forms, one-space inline comments, operands that do not convert (bad register names, unknown mode names), wrong macro arity, text the compiler ignores, and Idioms 1.0 phrases or raw `LEX_CALL` written as ROSETTA lines (no text form exists). |
 | Logic | Register indices outside their bank, register prefixes the VM does not use for that operand, opcodes that trap in the v1.2 VM, macros truncated to their first instruction, the `C_VOTE` operand order (below), branch targets past the end, ignored `else` targets, agent-list items that are not `agent_N`, proposals or baselines that were never created, code after `halt`. |
 | Performance | Instructions that add wire bytes without effect (`nop`, re-deriving the same baseline). Opt-in: sequences that match a SCRAWL Idioms 1.0 phrase and could be sent as one `LEX_CALL`. |
 | Security | Tensor or context register indices past the bank, which the v1.2 VM does not bounds-check (CWE-129); a consensus commit with no identity verification first (CWE-306); a quorum of 0 or less; a verification result that is never checked (CWE-252). |

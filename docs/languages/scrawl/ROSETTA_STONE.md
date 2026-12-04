@@ -8,6 +8,10 @@ Rosetta Stone lines up one decree in three scripts:
 2. **Mnemonic**: the opcode name used by the Rust and Python host APIs (`I_DERIVE`, `X_HALT`, ...).
 3. **SYNAPSE bytes**: what actually goes over the wire between agents.
 
+It also translates between full SCRAWL and its **Darmok form**: the SCRAWL Idioms 1.0 phrases.
+Each phrase is a short name that stands for a whole instruction sequence, and it travels as a
+single `LEX_CALL`. See [The Darmok form](#the-darmok-form-scrawl-idioms-10) below.
+
 ROSETTA ("Readable Output System for Evaluating Transparent Transactions in Agents") is SCRAWL's
 deterministic transpiler: it decompiles SCRAWL binary to readable pseudocode and compiles readable
 pseudocode back to SCRAWL binary. The roundtrip is the point: agents exchange compact binary, and
@@ -150,7 +154,151 @@ means the Rust VM executes it instead of trapping.
 | `0x5B` | `I_SPLIT` | Identity | `op0 = identity.split(n=op1, threshold=op2)` | yes | traps |
 
 Not in the table: `LEX_CALL` (`0x60`), the SCRAWL Idioms 1.0 extension opcode. The v1.2 VM runs
-it; ROSETTA v1.1 has no text form for it. `0x60`–`0xFF` is reserved for extensions.
+it; ROSETTA v1.1 has no text form for it. `0x60`–`0xFF` is reserved for extensions. See the
+Darmok form section below.
+
+## The Darmok form: SCRAWL Idioms 1.0
+
+SCRAWL has a second, shorter way to say the same thing: Darmok-style phrase speech, as the SCRAWL
+docs call it. A short named phrase from the shared **SCRAWL Idioms 1.0** lexicon stands for a whole
+fixed instruction sequence. On the wire, the phrase travels as one `LEX_CALL` instruction (opcode
+`0x60`, the first byte of the extension range) with the idiom id as its first operand and the
+idiom's parameters after it. The receiving VM looks up the id and expands it with
+`idioms::expand`. Then it runs the expanded instructions against the same registers.
+
+Sources: `docs/IDIOMS.md`, `src/idioms.rs`, `examples/idioms.rs`, `src/vm.rs` (the `LEX_CALL`
+arm), `src/opcodes.rs` (`LexiconOp::Call = 0x60`), and SCRAWL_NOTES.md section 8. Every byte below
+was produced by the SCRAWL v1.2 Rust `SynapseEncoder`, `lex_call` and `encode_with_idioms`, using
+each idiom's default parameters. Every program below was also run on the v1.2 `ScrawlVM`.
+
+**There is no ROSETTA text form for idioms or `LEX_CALL`.** The ROSETTA v1.1 compiler has no
+pattern for either, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler" as not in the
+SCRAWL repository. So the Darmok form exists in three places:
+
+- as a phrase that people and planners say
+- as a host API call (`idioms::lex_call(id, params)` or `idioms::encode_with_idioms`)
+- as SYNAPSE bytes
+
+It does not exist as a line in a `.rosetta` file. Code Cleaner reports a phrase or raw `LEX_CALL`
+written in a `.rosetta` file as `scrawl-idiom-text`. That finding tells you to send the expanded
+lines, or to build the call with the host API.
+
+### The lexicon
+
+`src/idioms.rs` `standard_lexicon()` defines four ids. Ids are sticky: a retired id is never
+reused. In the Darmok-form column, the byte strings are the `LEX_CALL` instruction alone. Frame
+sizes include the 16 bytes of SYNAPSE framing (magic, version, flags, sequence, length, CRC-32C).
+
+| Id | Phrase | Kind | Darmok form: `LEX_CALL` instruction (hex) | Expands to (mnemonics) | `LEX_CALL` frame | Expanded frame | Saved |
+|---:|--------|------|-------------------------------------------|------------------------|-----------------:|---------------:|------:|
+| 1 | **Heartbeat at Cafe** | VM program | `60 03 01 01 01 fe 95 03 01 10` (10 B) | `I_DERIVE, I_VERIFY, X_YIELD, X_HALT` | 26 B | 40 B | 14 B (35.0%) |
+| 2 | **Named Heartbeat** | VM program | `60 03 01 02 01 fe 95 03 01 10` (10 B) | `I_DERIVE, I_VERIFY, I_FINGERPRINT, X_YIELD, X_HALT` | 26 B | 46 B | 20 B (43.5%) |
+| 3 | **The Round at Two** | VM program | `60 07 01 03 01 01 01 00 01 00 01 01 02 00 00 00 00 00 00 e0 3f 01 01` (23 B) | `C_PROPOSE, C_QUORUM, C_VOTE, C_VOTE, C_COMMIT, X_HALT` | 39 B | 63 B | 24 B (38.1%) |
+| 4 | **Silent Retransmit** | Host delta | none: `LEX_CALL` with id 4 traps ("Silent Retransmit is a host-level delta-compressor idiom, not a VM program") | a second `DeltaCompressor::compress()` of an unchanged buffer | n/a | n/a | 50 B payload: first send 51 B, retransmit 3 B (`06 00 32`) |
+
+How to read a `LEX_CALL` instruction, taking id 1 as the example:
+
+| Bytes | Meaning |
+|-------|---------|
+| `60` | `LEX_CALL` opcode |
+| `03` | 3 operands |
+| `01 01` | int, idiom id 1 |
+| `01 fe 95 03` | int, seed `0xCAFE` (varint) |
+| `01 10` | int, depth 16 |
+
+For id 3, the operands are the idiom id 3, then `prop_id=1, data_reg=0, agent0=0, agent1=1`, then
+`quorum=0.5` (tag `02` followed by an 8-byte little-endian float), then `dest_reg=1`.
+
+The lexicon fingerprint that agents fold into their handshake key
+(`derive_shared_key_with_lexicon`) is `b4 59 3a 69 a1 fa 16 1d` for this build. If two agents have
+different lexicons, their fingerprints differ, so they derive different keys. They cannot silently
+disagree about what a phrase means.
+
+`docs/IDIOMS.md` also names phrases 5–16, for example "Three Approve at Proposal One", "Route the
+Query" and "Trust then Attend". Those are specified for a later revision only. They have no id and
+no frozen expansion, and the spec says they "must not be sent as `LEX_CALL`" yet, so this page does
+not give them bytes.
+
+### Phrase, Darmok bytes, and the full SCRAWL, side by side
+
+Phrase sizes are UTF-8 bytes. ROSETTA sizes are the lines joined by newlines.
+
+#### 1. "Heartbeat at Cafe" (17 B phrase; ROSETTA text 88 B)
+
+Darmok form: `LEX_CALL [1, 0xCAFE, 16]` = `60 03 01 01 01 fe 95 03 01 10`
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
+|--------------|----------|---------------------|-----:|
+| `CR0 = identity.derive(seed=0xCAFE, depth=16)` | `I_DERIVE` | `50 03 01 00 01 fe 95 03 01 10` | 10 B |
+| `R1 = identity.verify(CR0, R0)` | `I_VERIFY` | `51 03 01 00 01 00 01 01` | 8 B |
+| `yield R1` | `X_YIELD` | `22 01 01 01` | 4 B |
+| `halt` | `X_HALT` | `21 00` | 2 B |
+
+The instructions total 24 B, against 10 B for the `LEX_CALL`. As frames, that is 40 B expanded
+against 26 B for the `LEX_CALL`.
+
+#### 2. "Named Heartbeat" (15 B phrase; ROSETTA text 119 B)
+
+Darmok form: `LEX_CALL [2, 0xCAFE, 16]` = `60 03 01 02 01 fe 95 03 01 10`
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
+|--------------|----------|---------------------|-----:|
+| `CR0 = identity.derive(seed=0xCAFE, depth=16)` | `I_DERIVE` | `50 03 01 00 01 fe 95 03 01 10` | 10 B |
+| `R1 = identity.verify(CR0, R0)` | `I_VERIFY` | `51 03 01 00 01 00 01 01` | 8 B |
+| `R2 = identity.fingerprint(CR0)` | `I_FINGERPRINT` | `59 02 01 02 01 00` | 6 B |
+| `yield R1` | `X_YIELD` | `22 01 01 01` | 4 B |
+| `halt` | `X_HALT` | `21 00` | 2 B |
+
+The instructions total 30 B, against 10 B for the `LEX_CALL`. As frames, that is 46 B expanded
+against 26 B for the `LEX_CALL`. When packing, `pack_idioms` tries the longest match first, so
+this sequence becomes id 2, not id 1 followed by leftover instructions.
+
+#### 3. "The Round at Two" (16 B phrase; ROSETTA text 255 B)
+
+Darmok form: `LEX_CALL [3, 1, 0, 0, 1, 0.5, 1]` =
+`60 07 01 03 01 01 01 00 01 00 01 01 02 00 00 00 00 00 00 e0 3f 01 01`
+
+| ROSETTA v1.1 text | Mnemonic | Operands | SYNAPSE bytes (hex) | Size |
+|-------------------|----------|----------|---------------------|-----:|
+| `consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])` | `C_PROPOSE` | 1, 0, [0, 1] | `40 03 01 01 01 00 03 02 00 01` | 10 B |
+| `consensus.quorum(proposal_1, threshold=0.5)` | `C_QUORUM` | 1, 0.5 | `44 02 01 01 02 00 00 00 00 00 00 e0 3f` | 13 B |
+| `consensus.vote(proposal_1, vote=APPROVE, evidence=R0)` | `C_VOTE` | 1, 0, 0 | `41 03 01 01 01 00 01 00` | 8 B |
+| `consensus.vote(proposal_1, vote=REJECT, evidence=R0)` | `C_VOTE` | 1, 1, 0 | `41 03 01 01 01 01 01 00` | 8 B |
+| `R1 = consensus.commit(proposal_1)` | `C_COMMIT` | 1, 1 | `42 02 01 01 01 01` | 6 B |
+| `halt` | `X_HALT` | none | `21 00` | 2 B |
+
+The instructions total 47 B, against 23 B for the `LEX_CALL`. As frames, that is 63 B expanded
+against 39 B for the `LEX_CALL`.
+
+**Caution on the vote lines.** `idioms.rs` builds each vote as `(prop_id, agent_id, vote)`, which
+is the v1.2 VM layout: agent 0 approves, then agent 1 approves. ROSETTA v1.1 reads a vote as
+`(proposal, vote, evidence)`. The two text lines above are the only v1.1 text that compiles to
+these exact bytes. But as text they read "APPROVE, evidence R0" and "REJECT, evidence R0", which is
+not what the VM does with them. This is the same C_VOTE mismatch described in
+[../scrawl.md](../scrawl.md), and Code Cleaner flags both lines (`scrawl-vote-operand-order`).
+Until the layout is settled, the phrase "The Round at Two" says what is meant more accurately than
+any v1.1 text does.
+
+### Worked example: the same heartbeat in both forms, run on the VM
+
+Both frames below came from the v1.2 Rust encoder. Both programs were run on a fresh `ScrawlVM`.
+
+| | SCRAWL (expanded) | Darmok (`LEX_CALL`) |
+|---|---|---|
+| Frame | 40 B: `53 43 52 57 10 00 00 00 00 00 19 04 50 03 01 00 01 fe 95 03 01 10 51 03 01 00 01 00 01 01 22 01 01 01 21 00 6e c0 82 a6` | 26 B: `53 43 52 57 10 01 00 00 00 00 0b 01 60 03 01 01 01 fe 95 03 01 10 ce 62 7b cd` |
+| Flags byte | `00` | `01` (`SYNAPSE_FLAG_LEXICON`: the payload contains `LEX_CALL`) |
+| Instruction count | 4 | 1 |
+| VM result | `success=true`, yielded `[1]`, `R1 = 1` | `success=true`, yielded `[1]`, `R1 = 1` |
+
+Running `pack_idioms` on the expanded list returns that single `LEX_CALL`, and
+`encode_with_idioms` returns exactly the 26-byte frame above. The other idioms give the same
+result in both forms when run with their default parameters:
+
+- "Named Heartbeat" yields `[1]` and leaves `R2 = 7116592972039852195` (the fingerprint).
+- "The Round at Two" commits and leaves `R1 = 1`.
+- `LEX_CALL` with id 4 traps, as described in the lexicon table.
+- `LEX_CALL` with unknown id 99 traps with "unknown idiom id 99 in SCRAWL Idioms 1.0 v1". An
+  unknown id is never treated as a silent no-op.
 
 ## ROSETTA macros
 

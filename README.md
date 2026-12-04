@@ -331,7 +331,7 @@ agents exchange compact SYNAPSE frames (75-85% smaller than the equivalent JSON 
 measurements) and execute them instead of parsing text. Code Cleaner checks SCRAWL source in its
 readable ROSETTA form against the ROSETTA v1.1 compiler and the SCRAWL v1.2 VM. See
 [docs/languages/scrawl.md](docs/languages/scrawl.md), the
-[SCRAWL Rosetta Stone](docs/languages/scrawl/ROSETTA_STONE.md) and [examples/scrawl/](examples/scrawl/).
+[SCRAWL Rosetta Stone](docs/languages/scrawl/ROSETTA_STONE.md) (full SCRAWL and its Darmok idiom form) and [examples/scrawl/](examples/scrawl/).
 
 ## Scoring
 

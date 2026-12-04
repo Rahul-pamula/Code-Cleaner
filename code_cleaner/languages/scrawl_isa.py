@@ -207,4 +207,9 @@ IDIOMS = [
     ('Heartbeat at Cafe', ('I_DERIVE', 'I_VERIFY', 'X_YIELD', 'X_HALT'), 40, 26),
 ]
 
+# SCRAWL Idioms 1.0 standard lexicon (src/idioms.rs standard_lexicon()): sticky id -> phrase.
+# Ids 1-3 expand to VM programs; id 4 is host-level (DeltaCompressor), and LEX_CALL 4 traps.
+# ROSETTA v1.1 has no text form for these phrases or for LEX_CALL (0x60).
+LEXICON = {1: 'Heartbeat at Cafe', 2: 'Named Heartbeat', 3: 'The Round at Two', 4: 'Silent Retransmit'}
+
 REGISTER_RE = re.compile(r'^(TR|CR|R)(\d+)$')

@@ -35,6 +35,23 @@ def _mnemonic_hint(word: str) -> Optional[str]:
 
 
 # --------------------------------------------------------------------------- syntax
+_PHRASE_IDS = {phrase.lower(): ident for ident, phrase in isa.LEXICON.items()}
+_NO_IDIOM_TEXT = ("ROSETTA v1.1 has no text form for idioms or LEX_CALL; send the expanded ROSETTA lines, "
+                  "or build the LEX_CALL with the host API (idioms::lex_call / encode_with_idioms)")
+
+
+def _idiom_hint(text: str, first: str, line: int) -> Optional[Issue]:
+    """An Idioms 1.0 phrase or a raw LEX_CALL written as a ROSETTA line."""
+    ident = _PHRASE_IDS.get(' '.join(text.split()).lower())
+    if ident is not None:
+        msg = f"'{isa.LEXICON[ident]}' is a SCRAWL Idioms 1.0 phrase (id {ident}), not a ROSETTA statement"
+    elif first.upper() == 'LEX_CALL':
+        msg = "LEX_CALL (0x60) has no ROSETTA v1.1 text form"
+    else:
+        return None
+    return _issue(S.HIGH, CAT_X, msg, line, 'scrawl-idiom-text', _NO_IDIOM_TEXT)
+
+
 def _unknown_statement(st: Dict[str, Any]) -> Issue:
     text, line = st['text'], st['line']
     words = text.split('(')[0].split()
@@ -43,6 +60,9 @@ def _unknown_statement(st: Dict[str, Any]) -> Issue:
         if rx.match(text):
             return _issue(S.HIGH, CAT_X, f"ROSETTA v1.1 can decompile {mnemonic} but cannot compile it back", line,
                           'scrawl-no-compile-form', DROPPED)
+    idiom = _idiom_hint(text, first, line)
+    if idiom is not None:
+        return idiom
     if _mnemonic_hint(first):
         return _issue(S.HIGH, CAT_X, f"Raw mnemonic '{first}' is not ROSETTA syntax", line, 'scrawl-raw-mnemonic',
                       "Write the dotted ROSETTA form (e.g. CR0 = identity.derive(seed=0xCAFE, depth=16))")
