@@ -1,7 +1,7 @@
 # A two-agent consensus round in the canonical readable form (decided 2026-12-04).
 # Every consensus.vote field is named, so the order cannot be misread:
 #   consensus.vote(proposal=P, agent=A, vote=V)  ->  C_VOTE (prop, agent, vote), the v1.2 VM layout.
-# The ROSETTA v1.3 compiler in the SCRAWL repo (SCRAWL v1.3.0) compiles it; Code Cleaner reads it.
+# The ROSETTA compiler in the SCRAWL repo (SCRAWL v1.3.0 and later) and Code Cleaner compile it.
 CR0 = identity.derive(seed=0xCAFE, depth=16)
 R1 = identity.verify(CR0, R0)
 consensus.propose(proposal_1, data=R1, agents=[agent_0, agent_1])

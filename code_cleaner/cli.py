@@ -10,6 +10,10 @@ Co-author: Korg (AI assistant, Grok Bot) - code review, bug fixes, v1.1/v1.2 eng
     code-cleaner fix FILE [--provider mock|openai] [--model M] [--base-url URL]
                      [--api-key-env VAR] [--max-iterations N] [--min-score N] [--fail-on SEV]
                      [--output FILE | --in-place] [--report FILE]
+    code-cleaner scrawl check FILE [FILE ...]      compile with the built-in ROSETTA v1.4 port (and rosetta)
+    code-cleaner scrawl compile FILE [-o OUT]      SYNAPSE frame: hex on stdout, or binary to OUT
+    code-cleaner scrawl run FILE                   run on the SCRAWL VM (needs the `rosetta` tool)
+    code-cleaner scrawl toolchain                  where `rosetta` is, and how to install it
     code-cleaner version
 
 Exit codes: 0 = OK, 1 = CI gate failed (score below --min-score or a finding at/above
@@ -69,6 +73,8 @@ def _config(args) -> dict:
         cfg['tree_sitter'] = False
     if getattr(args, 'project_root', None):
         cfg['project_root'] = args.project_root
+    if getattr(args, 'no_scrawl_compiler', False):
+        cfg['scrawl_compiler'] = 'off'
     return cfg
 
 
@@ -108,6 +114,13 @@ def cmd_analyze(args) -> int:
             errors.append({'file': f, 'error': str(e)})
     for e in errors:
         print(f"code-cleaner: {e['file']}: {e['error']}", file=sys.stderr)
+    skipped = {r.metrics.get('scrawl_compiler') for r in results if r.language == Language.SCRAWL}
+    skipped = sorted(x for x in skipped if isinstance(x, str) and x.startswith('skipped'))
+    if skipped:
+        from .languages.scrawl_toolchain import INSTALL_HINT
+        print(f"code-cleaner: note: SCRAWL files were checked with the built-in ROSETTA v1.4 compiler only "
+              f"({skipped[0][len('skipped: '):]}); to also check them with the real compiler and run them, "
+              f"{INSTALL_HINT}", file=sys.stderr)
 
     if args.format == 'json':
         text = output.to_json(results, errors=errors or None)
@@ -184,6 +197,8 @@ def _common(p):
     p.add_argument('--no-ai-checks', action='store_true', help='disable AI-mistake checks')
     p.add_argument('--project-root', metavar='DIR', help='folder with requirements.txt/pyproject.toml/package.json')
     p.add_argument('--language', choices=[l.value for l in Language], help='force the language')
+    p.add_argument('--no-scrawl-compiler', action='store_true',
+                   help='SCRAWL: do not also check files with the `rosetta` compiler when it is installed')
     p.add_argument('--min-score', type=float, default=None, metavar='N', help='quality score threshold (0-100)')
     p.add_argument('--fail-on', choices=sorted(FAIL_ON), default=None,
                    help='fail when a finding is at or above this severity')
@@ -223,9 +238,88 @@ def build_parser() -> argparse.ArgumentParser:
     _common(f)
     f.set_defaults(func=cmd_fix)
 
+    sc = sub.add_parser('scrawl', help='compile, check and run SCRAWL (ROSETTA) programs')
+    scs = sc.add_subparsers(dest='scrawl_command')
+    c = scs.add_parser('check', help='compile with the built-in ROSETTA v1.4 compiler (and rosetta, when installed)')
+    c.add_argument('files', nargs='+')
+    c.add_argument('--no-scrawl-compiler', action='store_true', help='do not also run `rosetta check`')
+    c = scs.add_parser('compile', help='compile to one SYNAPSE frame (same bytes as `rosetta compile`)')
+    c.add_argument('file')
+    c.add_argument('-o', '--output', metavar='OUT', help='write the binary frame here (default: hex on stdout)')
+    c = scs.add_parser('run', help='compile and run on the SCRAWL VM (needs the rosetta tool)')
+    c.add_argument('file')
+    scs.add_parser('toolchain', help='show whether the rosetta tool is installed, and how to install it')
+    sc.set_defaults(func=cmd_scrawl)
+
     v = sub.add_parser('version', help='print the version and optional components')
     v.set_defaults(func=cmd_version)
     return ap
+
+
+def _read(path):
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        return fh.read()
+
+
+def cmd_scrawl(args) -> int:
+    from .languages import scrawl_rosetta as rosetta, scrawl_toolchain as toolchain
+    cmd = getattr(args, 'scrawl_command', None)
+    if cmd is None:
+        print("usage: code-cleaner scrawl {check,compile,run,toolchain} ...", file=sys.stderr)
+        return 2
+    if cmd == 'toolchain':
+        tc = toolchain.find_rosetta()
+        print(f"built-in: ROSETTA {rosetta.ROSETTA_VERSION} compiler (pure Python port of SCRAWL "
+              f"{rosetta.SCRAWL_VERSION} src/rosetta.rs): check and compile")
+        print(f"rosetta:  {tc.describe()}")
+        return 0 if tc.available else 1
+    files = args.files if cmd == 'check' else [args.file]
+    for f in files:
+        if not os.path.isfile(f):
+            print(f"code-cleaner: no such file: {f}", file=sys.stderr)
+            return 2
+    if cmd == 'run':
+        tc = toolchain.find_rosetta()
+        if not tc.available:
+            print(f"code-cleaner: running SCRAWL needs the SCRAWL VM: {tc.describe()}", file=sys.stderr)
+            return 2
+        out = toolchain.run_file(args.file, tc)
+        sys.stdout.write(out.stdout)
+        sys.stderr.write(out.stderr)
+        return out.returncode
+    status = 0
+    tc = toolchain.find_rosetta() if cmd == 'check' and not args.no_scrawl_compiler else None
+    for f in files:
+        program = rosetta.compile_program(_read(f))
+        for line, message in program['notes']:
+            print(f"{f}: line {line}: note: {message}", file=sys.stderr)
+        for line, text, message in program['errors']:
+            print(f"{f}: line {line}: cannot compile '{text}': {message}", file=sys.stderr)
+        if program['errors']:
+            status = 1
+            continue
+        frame = rosetta.program_frame(program)
+        if cmd == 'compile':
+            if args.output:
+                with open(args.output, 'wb') as fh:
+                    fh.write(frame)
+                print(f"{len(program['instructions'])} instructions, {len(frame)} byte frame -> {args.output}",
+                      file=sys.stderr)
+            else:
+                print(' '.join(f'{b:02x}' for b in frame))
+            continue
+        print(f"{f}: ok, {len(program['instructions'])} instructions, {len(frame)} byte frame")
+        if tc is not None and tc.available:
+            res = toolchain.check_file(f, tc)
+            if not res.ok:
+                status = 1
+                for line, text, message in res.errors:
+                    print(f"{f}: line {line}: rosetta {tc.version} rejects '{text}': {message}", file=sys.stderr)
+            else:
+                print(f"{f}: ok with rosetta {tc.version}")
+    if tc is not None and not tc.available:
+        print(f"code-cleaner: note: checked with the built-in compiler only; {tc.describe()}", file=sys.stderr)
+    return status
 
 
 def cmd_version(args) -> int:
@@ -240,6 +334,10 @@ def cmd_version(args) -> int:
     from .core import treesitter
     for name, why in sorted(treesitter.grammar_problems().items()):
         print(f"tree-sitter grammar '{name}' installed but unusable (pattern-based fallback used): {why[:160]}")
+    from .languages import scrawl_toolchain
+    tc = scrawl_toolchain.find_rosetta()
+    print(f"SCRAWL compiler: built-in ROSETTA 1.4; rosetta tool: "
+          f"{'rosetta ' + tc.version + ' at ' + tc.path if tc.available else 'not installed (' + tc.problem + ')'}")
     return 0
 
 

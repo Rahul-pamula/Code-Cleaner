@@ -453,10 +453,10 @@ BAD = {
         consensus.vote(proposal_1, vote=APPROVE, evidence=R2)
         R3 = consensus.commit(proposal_1)
         I_VERIFY CR0 R0 R1
-        halt # done
+        if R1: goto done
         ''', [("outside the TR register bank", 1, S.HIGH), ("outside the CR register bank", 2, S.HIGH),
               ("(proposal, agent, vote)", 4, S.HIGH), ("commit without an identity.verify", 5, S.MEDIUM),
-              ("Raw mnemonic", 6, S.HIGH), ("two spaces", 7, S.HIGH)]),
+              ("no ROSETTA form matches", 6, S.HIGH), ("undefined label 'done'", 7, S.HIGH)]),
 }
 
 
