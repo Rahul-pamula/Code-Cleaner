@@ -64,6 +64,22 @@ RULE_CASES = [
     ('scrawl-idiom-text', HEAD + "Heartbeat at Cafe\n" + TAIL, 4),
     ('scrawl-idiom-text', HEAD + "  the   round AT two \n" + TAIL, 4),
     ('scrawl-idiom-text', HEAD + "LEX_CALL 1 0xCAFE 16\n" + TAIL, 4),
+    # canonical readable forms (ML Innovations decision, 2026-12-04)
+    ('scrawl-vote-fields', "consensus.vote(proposal=1, agent=0)\n", 1),
+    ('scrawl-vote-fields', "consensus.vote(proposal=1, agent=0, vote=MAYBE)\n", 1),
+    ('scrawl-vote-fields', "consensus.vote(proposal=1, agent=0, vote=APPROVE, weight=2)\n", 1),
+    ('scrawl-vote-fields', "consensus.vote(proposal=1, 0, vote=APPROVE)\n", 1),
+    ('scrawl-vote-evidence-dropped', "consensus.propose(proposal_1, data=R1, agents=[agent_0])\n"
+                                     "consensus.vote(proposal=1, agent=0, vote=APPROVE, evidence=R1)\n", 2),
+    ('scrawl-idiom-unknown', HEAD + 'lex.call("Heartbeat at Dusk")\n' + TAIL, 4),
+    ('scrawl-idiom-unknown', HEAD + "lex.call(id=9)\n" + TAIL, 4),
+    ('scrawl-idiom-host-level', HEAD + 'lex.call("Silent Retransmit")\n' + TAIL, 4),
+    ('scrawl-idiom-host-level', HEAD + "lex.call(id=4)\n" + TAIL, 4),
+    ('scrawl-idiom-param', HEAD + 'lex.call("Heartbeat at Cafe", speed=3)\n' + TAIL, 4),
+    ('scrawl-idiom-param', HEAD + 'lex.call("Heartbeat at Cafe", depth=deep)\n' + TAIL, 4),
+    ('scrawl-idiom-form', HEAD + "lex.call()\n" + TAIL, 4),
+    ('scrawl-idiom-form', HEAD + "lex.call(1)\n" + TAIL, 4),
+    ('scrawl-idiom-spelling', HEAD + 'lex.call("heartbeat  AT cafe")\n' + TAIL, 4),
 ]
 
 # Expanded ROSETTA v1.1 text of the executable Idioms 1.0 built-ins (src/idioms.rs, default params),
@@ -76,8 +92,8 @@ DARMOK_EXPANSIONS = {
                         ['I_DERIVE', 'I_VERIFY', 'I_FINGERPRINT', 'X_YIELD', 'X_HALT']),
     'The Round at Two': ("consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])\n"
                          "consensus.quorum(proposal_1, threshold=0.5)\n"
-                         "consensus.vote(proposal_1, vote=APPROVE, evidence=R0)\n"
-                         "consensus.vote(proposal_1, vote=REJECT, evidence=R0)\n"
+                         "consensus.vote(proposal=1, agent=0, vote=APPROVE)\n"
+                         "consensus.vote(proposal=1, agent=1, vote=APPROVE)\n"
                          "R1 = consensus.commit(proposal_1)\nhalt\n",
                          ['C_PROPOSE', 'C_QUORUM', 'C_VOTE', 'C_VOTE', 'C_COMMIT', 'X_HALT']),
 }
@@ -96,6 +112,7 @@ class TestSCRAWLRegistration(unittest.TestCase):
     def test_extension_and_enum(self):
         self.assertEqual(Language('scrawl'), Language.SCRAWL)
         self.assertEqual(detect_language('self/programs/identity_chain.rosetta'), Language.SCRAWL)
+        self.assertEqual(detect_language('src/main.scrawl'), Language.SCRAWL)
         self.assertIn(Language.SCRAWL, CodeCleaner().get_supported_languages())
 
     def test_tables_match_the_scrawl_sources(self):
@@ -138,9 +155,37 @@ class TestSCRAWLDarmok(unittest.TestCase):
         for phrase in ('Heartbeat at Cafe', 'Named Heartbeat'):
             self.assertEqual(cc.analyze(DARMOK_EXPANSIONS[phrase][0], Language.SCRAWL).issues, [], phrase)
 
-    def test_round_at_two_text_flags_the_vote_layout(self):
+    def test_round_at_two_canonical_text_has_no_vote_findings(self):
         issues = CodeCleaner().analyze(DARMOK_EXPANSIONS['The Round at Two'][0], Language.SCRAWL).issues
-        self.assertEqual([i.line for i in issues if i.rule_id == 'scrawl-vote-operand-order'], [3, 4])
+        self.assertEqual([i.rule_id for i in issues if i.rule_id.startswith('scrawl-vote')], [])
+
+    def test_canonical_vote_maps_to_the_vm_layout(self):
+        # idioms.rs builds votes as (prop_id, agent_id, vote); the Stone shows 41 03 01 01 01 00 01 00
+        for text in ('consensus.vote(proposal=1, agent=0, vote=APPROVE)',
+                     'consensus.vote(vote=APPROVE, agent=agent_0, proposal=proposal_1)',
+                     'consensus.vote(proposal=1, agent=0, vote=0)'):
+            st = SCRAWLParser().parse(text + '\n')['instructions'][0]
+            self.assertEqual((st['mnemonic'], [v for _, _, v in st['operands']]), ('C_VOTE', [1, 0, 0]), text)
+
+    def test_canonical_lex_call_maps_to_the_idiom_id(self):
+        for text, ident in (('lex.call("Heartbeat at Cafe")', 1), ('lex.call(id=1)', 1),
+                            ('lex.call("Named Heartbeat")', 2), ('lex.call("The Round at Two")', 3)):
+            st = SCRAWLParser().parse(text + '\n')['instructions'][0]
+            self.assertEqual((st['mnemonic'], st['lex_id']), ('LEX_CALL', ident), text)
+        st = SCRAWLParser().parse('lex.call(id=3, quorum=0.67, dest=2)\n')['instructions'][0]
+        self.assertEqual(st['lex_params'], {'quorum': 0.67, 'dest': 2})
+
+    def test_canonical_forms_are_documented_in_the_stone(self):
+        stone = (ROOT / 'docs' / 'languages' / 'scrawl' / 'ROSETTA_STONE.md').read_text(encoding='utf-8')
+        for text in ('consensus.vote(proposal=1, agent=0, vote=APPROVE)', 'lex.call("Heartbeat at Cafe")',
+                     '`60 01 01 01`', 'How to read this'):
+            self.assertIn(text, stone)
+
+    def test_canonical_examples_have_no_findings(self):
+        cc = CodeCleaner(config={'style_rules': True})
+        for name in ('readable_round.scrawl', 'darmok.scrawl'):
+            r = cc.analyze_file(str(ROOT / 'examples' / 'scrawl' / name))
+            self.assertEqual([(i.line, i.rule_id) for i in r.issues], [], name)
 
 
 class TestSCRAWLParser(unittest.TestCase):

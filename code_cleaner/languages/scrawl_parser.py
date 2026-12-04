@@ -1,5 +1,5 @@
 """
-SCRAWL Language Parser (ROSETTA pseudocode, *.rosetta)
+SCRAWL Language Parser (ROSETTA pseudocode, *.rosetta and *.scrawl)
 ML Innovations - M. L. McKnight
 ml.innovations.research.lab@gmail.com | 662-295-2269
 Pheba, Mississippi
@@ -15,6 +15,10 @@ Reads ROSETTA text the way the ROSETTA v1.1 compiler (compile_line / compile_pro
   * a line that matches nothing, or whose operands do not convert, is dropped by
     compile_program(strict=False) and raises CompileError with strict=True.
 Each kept statement is one instruction (a macro keeps only its first expanded instruction).
+
+Two canonical readable forms are accepted on top of the compiler's own (decided 2026-12-04, see
+docs/languages/scrawl/DECISIONS.md): the all-named consensus.vote(proposal=, agent=, vote=) and the
+Darmok form lex.call("<phrase>"). The ROSETTA compiler does not read them yet.
 """
 
 import re
@@ -113,6 +117,166 @@ def _match_macro(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+# --------------------------------------------------------------------------- canonical forms
+# Readable text forms chosen by ML Innovations (decided 2026-12-04, docs/languages/scrawl/DECISIONS.md).
+# The ROSETTA v1.1 compiler in the SCRAWL repo does not accept them yet; Code Cleaner reads them
+# as the instruction the v1.2 VM would run:
+#   consensus.vote(proposal=1, agent=0, vote=APPROVE)  -> C_VOTE (prop, agent, vote)
+#   lex.call("Heartbeat at Cafe")                      -> LEX_CALL (id, params...)
+VOTE_FIELDS = ('proposal', 'agent', 'vote', 'evidence')
+
+
+def _call_body(text: str, prefix: str) -> Optional[Tuple[str, int]]:
+    """Text between the parentheses of `prefix(...)` and the index just past the closing one."""
+    depth, quote = 0, False
+    for pos in range(len(prefix) - 1, len(text)):
+        ch = text[pos]
+        if ch == '"':
+            quote = not quote
+        elif not quote and ch == '(':
+            depth += 1
+        elif not quote and ch == ')':
+            depth -= 1
+            if depth == 0:
+                return text[len(prefix):pos], pos + 1
+    return None
+
+
+def _split_args(body: str) -> List[str]:
+    """Split on commas that are not inside double quotes or brackets."""
+    parts, cur, quote, depth = [], [], False, 0
+    for ch in body:
+        if ch == '"':
+            quote = not quote
+        elif not quote and ch in '([':
+            depth += 1
+        elif not quote and ch in ')]':
+            depth -= 1
+        if ch == ',' and not quote and depth == 0:
+            parts.append(''.join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+    if ''.join(cur).strip():
+        parts.append(''.join(cur).strip())
+    return parts
+
+
+def _invalid(rule: str, problem: str, end: int) -> Dict[str, Any]:
+    return {'kind': 'canonical-invalid', 'mnemonic': None, 'rule': rule, 'problem': problem, 'end': end}
+
+
+def _named_args(parts: List[str]) -> Tuple[Dict[str, str], Optional[str]]:
+    args: Dict[str, str] = {}
+    for part in parts:
+        key, eq, value = part.partition('=')
+        key = key.strip()
+        if not eq or not key.isidentifier():
+            return args, f"'{part[:30]}' is not name=value"
+        if key in args:
+            return args, f"'{key}' is given twice"
+        args[key] = value.strip()
+    return args, None
+
+
+def _match_canonical_vote(text: str) -> Optional[Dict[str, Any]]:
+    """consensus.vote(proposal=P, agent=A, vote=V[, evidence=R]): every field named, any order."""
+    if not text.startswith('consensus.vote(') or not re.search(r'[(,]\s*proposal\s*=', text):
+        return None
+    call = _call_body(text, 'consensus.vote(')
+    if call is None:
+        return None
+    body, end = call
+    rule = 'scrawl-vote-fields'
+    args, err = _named_args(_split_args(body))
+    if err:
+        return _invalid(rule, f"consensus.vote: {err}; every field must be written name=value", end)
+    unknown = [k for k in args if k not in VOTE_FIELDS]
+    if unknown:
+        return _invalid(rule, f"consensus.vote has no field '{unknown[0]}' "
+                              f"(fields: {', '.join(VOTE_FIELDS)})", end)
+    missing = [k for k in VOTE_FIELDS[:3] if k not in args]
+    if missing:
+        return _invalid(rule, f"consensus.vote is missing the field '{missing[0]}'", end)
+    try:
+        operands = [('i', args['proposal'], _prefixed(args['proposal'], 'proposal_')),
+                    ('i', args['agent'], _prefixed(args['agent'], 'agent_')),
+                    ('m:vote', args['vote'], _mode(args['vote'], 'vote'))]
+        if 'evidence' in args:
+            parse_register(args['evidence'])
+    except (ValueError, IndexError):
+        return _invalid(rule, "consensus.vote: proposal and agent are numbers (or proposal_N / agent_N), "
+                              "vote is APPROVE, REJECT or ABSTAIN, evidence is a register", end)
+    return {'kind': 'instr', 'mnemonic': 'C_VOTE', 'operands': operands, 'bad': None, 'assign': False,
+            'end': end, 'form': 'canonical', 'evidence': args.get('evidence')}
+
+
+def _normal_phrase(phrase: str) -> str:
+    return ' '.join(phrase.split()).lower()
+
+
+def _lex_target(first: str, end: int):
+    """(idiom id, spelling note, error) for the first lex.call argument."""
+    if first.startswith('"'):
+        if len(first) < 2 or not first.endswith('"'):
+            return None, None, _invalid('scrawl-idiom-form', 'lex.call: the phrase needs closing quotes', end)
+        phrase = first[1:-1]
+        for ident, name in isa.LEXICON.items():
+            if phrase == name:
+                return ident, None, None
+        for ident, name in isa.LEXICON.items():
+            if _normal_phrase(phrase) == _normal_phrase(name):
+                return ident, name, None
+        return None, None, _invalid('scrawl-idiom-unknown', f"'{phrase[:40]}' is not in the SCRAWL Idioms 1.0 "
+                                    "lexicon (Heartbeat at Cafe, Named Heartbeat, The Round at Two, "
+                                    "Silent Retransmit)", end)
+    key, eq, value = first.partition('=')
+    if key.strip() != 'id' or not eq:
+        return None, None, _invalid('scrawl-idiom-form', 'lex.call starts with a quoted phrase or id=N', end)
+    try:
+        ident = _int(value)
+    except ValueError:
+        return None, None, _invalid('scrawl-idiom-form', f"lex.call: id '{value.strip()[:20]}' is not a number", end)
+    if ident not in isa.LEXICON:
+        return None, None, _invalid('scrawl-idiom-unknown', f"Idiom id {ident} is not assigned (the lexicon has ids "
+                                    "1-4; phrases 5-16 in IDIOMS.md have no ids yet)", end)
+    return ident, None, None
+
+
+def _match_lex_call(text: str) -> Optional[Dict[str, Any]]:
+    """lex.call("Heartbeat at Cafe"[, seed=0xCAFE, depth=16]) or lex.call(id=1[, ...])."""
+    if not text.startswith('lex.call('):
+        return None
+    call = _call_body(text, 'lex.call(')
+    if call is None:
+        return _invalid('scrawl-idiom-form', 'lex.call is missing its closing parenthesis', len(text))
+    body, end = call
+    parts = _split_args(body)
+    if not parts:
+        return _invalid('scrawl-idiom-form', 'lex.call needs a phrase or id=N', end)
+    ident, spelling, err = _lex_target(parts[0], end)
+    if err:
+        return err
+    args, err_text = _named_args(parts[1:])
+    if err_text:
+        return _invalid('scrawl-idiom-form', f"lex.call: {err_text}", end)
+    allowed = {name: kind for name, kind, _ in isa.LEX_PARAMS[ident]}
+    params = {}
+    for name, raw in args.items():
+        if name not in allowed:
+            names = ', '.join(allowed) or 'none'
+            return _invalid('scrawl-idiom-param', f"'{isa.LEXICON[ident]}' takes no parameter '{name}' "
+                                                  f"(parameters: {names})", end)
+        try:
+            params[name] = convert_operand(allowed[name], raw)
+        except (ValueError, IndexError):
+            return _invalid('scrawl-idiom-param', f"lex.call: '{raw[:20]}' is not a valid {KIND_NAMES[allowed[name]]} "
+                                                  f"for {name}", end)
+    return {'kind': 'instr', 'mnemonic': 'LEX_CALL', 'operands': [('i', parts[0], ident)], 'bad': None,
+            'assign': False, 'end': end, 'form': 'canonical', 'lex_id': ident, 'lex_params': params,
+            'spelling': spelling}
+
+
 def _convert_all(kinds: List[str], groups) -> Tuple[list, Optional[Tuple[int, str]]]:
     operands = []
     for pos, (kind, raw) in enumerate(zip(kinds, groups), 1):
@@ -129,13 +293,13 @@ def _match_form(text: str) -> Optional[Dict[str, Any]]:
         if m:
             operands, bad = _convert_all(kinds, m.groups())
             return {'kind': 'instr', 'mnemonic': mnemonic, 'operands': operands, 'bad': bad,
-                    'assign': assign, 'end': m.end()}
+                    'assign': assign, 'end': m.end(), 'form': 'rosetta-v1.1'}
     return None
 
 
 def compile_statement(text: str) -> Dict[str, Any]:
     """Classify one statement: macro call, instruction form, or unknown."""
-    hit = _match_macro(text) or _match_form(text)
+    hit = _match_canonical_vote(text) or _match_lex_call(text) or _match_macro(text) or _match_form(text)
     if hit is None:
         return {'kind': 'unknown', 'mnemonic': None, 'end': 0}
     hit['rest'] = text[hit['end']:]

@@ -1,10 +1,47 @@
 # The SCRAWL Rosetta Stone
 
+## How to read this
+
+A Rosetta Stone shows one message in several scripts so you can read the ones you don't know from
+the one you do. Here the message is a SCRAWL instruction, and every row is written three ways, left
+to right:
+
+| Column | What it is | Who reads it |
+|--------|------------|--------------|
+| 1. **ROSETTA text** | Plain readable lines such as `yield R1`. | You. Start here. |
+| 2. **Mnemonic** | The instruction's short name (`X_YIELD`). | Programs that build SCRAWL (the Rust and Python APIs). |
+| 3. **SYNAPSE bytes** | The compact bytes that really cross the wire (`22 01 01 01`). | The receiving machine. |
+
+**One example, read left to right.** Take the row for `yield R1`:
+
+- `yield R1` says "hand the value in register 1 back as a result".
+- `X_YIELD` is the same instruction's name: `X_` marks the Execution family, `YIELD` is the action.
+- `22 01 01 01` is the same instruction as bytes: `22` is the opcode for `X_YIELD`, `01` says "one
+  operand follows", and `01 01` says "an integer, value 1" (register 1).
+
+If you can read column 1 you can check columns 2 and 3 against it, and the other way around.
+
+**Then the Darmok row.** SCRAWL also has a shorter way to say a whole sequence at once, named for
+the "Darmok" speech in Star Trek where a short phrase carries a whole story. The Darmok form of the
+four-line "Heartbeat at Cafe" program is one line, `lex.call("Heartbeat at Cafe")`, which is the
+four bytes `60 01 01 01` (`60` = `LEX_CALL`, one operand, the integer 1 = the idiom's id). Both
+sides already know what phrase number 1 means, so the phrase can stand in for the four longer
+instructions. The [Darmok section](#the-darmok-form-scrawl-idioms-10) lines up each phrase with the
+full instructions it stands for.
+
+> **Canonical text forms (a readability decision).** On 2026-12-04, ML Innovations chose two
+> readable text forms for this page and for Code Cleaner: the all-named
+> `consensus.vote(proposal=1, agent=0, vote=APPROVE)` and the Darmok line `lex.call("<phrase>")`.
+> The chosen forms are described in [DECISIONS.md](DECISIONS.md). **The ROSETTA compiler in the
+> SCRAWL repository does not read either form yet and still needs updating to match.** Their byte
+> mappings below were produced by the SCRAWL v1.2 Rust encoder, not by that compiler.
+
 The same SCRAWL instruction can be written three ways. This page lines them up, the way the
 Rosetta Stone lines up one decree in three scripts:
 
 1. **ROSETTA text**: the readable pseudocode that people (and planners) write and that the
-   ROSETTA decompiler prints. Files use the `.rosetta` extension.
+   ROSETTA decompiler prints. Files use the `.rosetta` extension (or `.scrawl`, the extension for
+   SCRAWL-first source; same language).
 2. **Mnemonic**: the opcode name used by the Rust and Python host APIs (`I_DERIVE`, `X_HALT`, ...).
 3. **SYNAPSE bytes**: what actually goes over the wire between agents.
 
@@ -129,7 +166,7 @@ means the Rust VM executes it instead of trapping.
 | `0x3D` | `S_EVICT` | State | `state.evict(addr=op0)` | yes | yes |
 | `0x3E` | `S_PREFETCH` | State | `state.prefetch(addr=op0)` | yes | traps |
 | `0x40` | `C_PROPOSE` | Consensus | `consensus.propose(proposal_op0, data=op1, agents=op2)` | yes | yes |
-| `0x41` | `C_VOTE` | Consensus | `consensus.vote(proposal_op0, vote=op1, evidence=op2)` | yes | yes |
+| `0x41` | `C_VOTE` | Consensus | `consensus.vote(proposal=op0, agent=op1, vote=op2)` (canonical; legacy v1.1: `consensus.vote(proposal_op0, vote=op1, evidence=op2)`, see [vote forms](#c_vote-the-canonical-form-and-the-legacy-one)) | yes (legacy form only) | yes |
 | `0x42` | `C_COMMIT` | Consensus | `op1 = consensus.commit(proposal_op0)` | yes | yes |
 | `0x43` | `C_REJECT` | Consensus | `consensus.reject(proposal_op0, reason=op1)` | yes | yes |
 | `0x44` | `C_QUORUM` | Consensus | `consensus.quorum(proposal_op0, threshold=op1)` | yes | yes |
@@ -157,6 +194,39 @@ Not in the table: `LEX_CALL` (`0x60`), the SCRAWL Idioms 1.0 extension opcode. T
 it; ROSETTA v1.1 has no text form for it. `0x60`–`0xFF` is reserved for extensions. See the
 Darmok form section below.
 
+## C_VOTE: the canonical form and the legacy one
+
+`C_VOTE` is the one instruction where the ROSETTA v1.1 text and the v1.2 VM disagree about operand
+order, so the readable text is spelled out in full here. The v1.2 VM reads a vote's operands as
+`(proposal, agent, vote)` (`src/vm.rs` and `src/idioms.rs`). ROSETTA v1.1 compiles
+`consensus.vote(proposal_N, vote=V, evidence=R)` to `(proposal, vote, evidence)`, which the VM then
+misreads (the vote value becomes the agent id).
+
+**Canonical form** (chosen for readability, 2026-12-04): name every field, so the order cannot be
+misread. Fields may appear in any order; `proposal`, `agent` and `vote` are required.
+
+| Canonical text | Mnemonic | Operands (prop, agent, vote) | SYNAPSE bytes (hex) |
+|----------------|----------|------------------------------|---------------------|
+| `consensus.vote(proposal=1, agent=0, vote=APPROVE)` | `C_VOTE` | 1, 0, 0 | `41 03 01 01 01 00 01 00` |
+| `consensus.vote(proposal=1, agent=1, vote=APPROVE)` | `C_VOTE` | 1, 1, 0 | `41 03 01 01 01 01 01 00` |
+| `consensus.vote(proposal=1, agent=1, vote=REJECT)` | `C_VOTE` | 1, 1, 1 | `41 03 01 01 01 01 01 01` |
+
+All three rows' bytes were produced by the SCRAWL v1.2 Rust encoder (the first two match
+`idioms.rs`; `VoteValue` gives REJECT = 1). Values are `APPROVE` = 0, `REJECT` = 1, `ABSTAIN` = 2. `proposal=1` and `proposal=proposal_1` mean the
+same, as do `agent=0` and `agent=agent_0`. An optional `evidence=R5` is accepted for documentation,
+but the v1.2 vote layout has no slot for it, so it is not carried (Code Cleaner: INFO
+`scrawl-vote-evidence-dropped`).
+
+**Legacy forms**, which Code Cleaner still reads but flags:
+
+| Legacy text | What the compiler / VM does | Code Cleaner |
+|-------------|------------------------------|--------------|
+| `consensus.vote(proposal_1, vote=APPROVE, evidence=R2)` | ROSETTA v1.1 compiles it to `(1, 0, 2)`; the VM reads agent 0 voting 2 (ABSTAIN) | HIGH `scrawl-vote-operand-order` |
+| `consensus.vote(proposal_1, agent=agent_0, vote=APPROVE)` | ROSETTA v1.1 has no pattern for it; the line is dropped | HIGH `scrawl-vote-form` |
+
+To migrate a legacy line, write out all three fields: `consensus.vote(proposal=1, agent=0,
+vote=APPROVE)`.
+
 ## The Darmok form: SCRAWL Idioms 1.0
 
 SCRAWL has a second, shorter way to say the same thing: Darmok-style phrase speech, as the SCRAWL
@@ -171,17 +241,40 @@ arm), `src/opcodes.rs` (`LexiconOp::Call = 0x60`), and SCRAWL_NOTES.md section 8
 was produced by the SCRAWL v1.2 Rust `SynapseEncoder`, `lex_call` and `encode_with_idioms`, using
 each idiom's default parameters. Every program below was also run on the v1.2 `ScrawlVM`.
 
-**There is no ROSETTA text form for idioms or `LEX_CALL`.** The ROSETTA v1.1 compiler has no
-pattern for either, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler" as not in the
-SCRAWL repository. So the Darmok form exists in three places:
+**The readable text form: `lex.call(...)`** (chosen for readability, 2026-12-04). ROSETTA v1.1 has
+no pattern for idioms or `LEX_CALL`, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler"
+as not in the SCRAWL repository. So the canonical text form below is a decision, not something the
+ROSETTA compiler reads yet; the compiler needs updating to match. It uses the dotted-call style
+ROSETTA already uses:
 
-- as a phrase that people and planners say
-- as a host API call (`idioms::lex_call(id, params)` or `idioms::encode_with_idioms`)
-- as SYNAPSE bytes
+| Text | Meaning | `LEX_CALL` bytes (hex) |
+|------|---------|------------------------|
+| `lex.call("Heartbeat at Cafe")` | idiom id 1, default parameters (`seed=0xCAFE`, `depth=16`) | `60 01 01 01` |
+| `lex.call(id=1)` | the same, by id | `60 01 01 01` |
+| `lex.call("Heartbeat at Cafe", seed=0xCAFE, depth=16)` | the same, with the defaults written out | `60 03 01 01 01 fe 95 03 01 10` |
+| `lex.call("Named Heartbeat")` | idiom id 2, defaults | `60 01 01 02` |
+| `lex.call("The Round at Two")` | idiom id 3, defaults | `60 01 01 03` |
+| `lex.call("Silent Retransmit")` | idiom id 4: host-level, `LEX_CALL` 4 traps in the VM | `60 01 01 04` (traps) |
 
-It does not exist as a line in a `.rosetta` file. Code Cleaner reports a phrase or raw `LEX_CALL`
-written in a `.rosetta` file as `scrawl-idiom-text`. That finding tells you to send the expanded
-lines, or to build the call with the host API.
+The phrase is written in double quotes with the lexicon's own spelling (`Heartbeat at Cafe`);
+Code Cleaner accepts different case or spacing (the Rust `lookup_phrase` ignores both) but flags
+it as `scrawl-idiom-spelling`. Parameters are named after the arguments of the Rust builders in
+`idioms.rs`: ids 1 and 2 take `seed`, `depth`; id 3 takes `prop`, `data_reg`, `agent0`, `agent1`,
+`quorum`, `dest`. A parameter you leave out takes the default `idioms::expand` uses. The
+default-parameter instructions above were encoded by the v1.2 Rust `lex_call` and run on the v1.2
+VM: ids 1 and 2 give `success=true, yielded=[1]`; id 3 gives `success=true` with `R1 = 1`; id 4
+gives `success=false`.
+
+The Darmok form exists as:
+
+- a phrase people and planners say
+- a text line, `lex.call("<phrase>")` (canonical, readable)
+- a host API call (`idioms::lex_call(id, params)` or `idioms::encode_with_idioms`)
+- SYNAPSE bytes
+
+Code Cleaner reads the `lex.call` line in `.rosetta` and `.scrawl` files. A bare phrase or a raw
+`LEX_CALL` mnemonic is still reported as `scrawl-idiom-text`, and an unknown phrase or id is
+`scrawl-idiom-unknown`.
 
 ### The lexicon
 
@@ -225,7 +318,7 @@ Phrase sizes are UTF-8 bytes. ROSETTA sizes are the lines joined by newlines.
 
 #### 1. "Heartbeat at Cafe" (17 B phrase; ROSETTA text 88 B)
 
-Darmok form: `LEX_CALL [1, 0xCAFE, 16]` = `60 03 01 01 01 fe 95 03 01 10`
+Darmok form: `lex.call("Heartbeat at Cafe", seed=0xCAFE, depth=16)` = `LEX_CALL [1, 0xCAFE, 16]` = `60 03 01 01 01 fe 95 03 01 10` (with default parameters, `lex.call("Heartbeat at Cafe")` = `60 01 01 01`)
 
 | ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
 |--------------|----------|---------------------|-----:|
@@ -239,7 +332,7 @@ against 26 B for the `LEX_CALL`.
 
 #### 2. "Named Heartbeat" (15 B phrase; ROSETTA text 119 B)
 
-Darmok form: `LEX_CALL [2, 0xCAFE, 16]` = `60 03 01 02 01 fe 95 03 01 10`
+Darmok form: `lex.call("Named Heartbeat", seed=0xCAFE, depth=16)` = `LEX_CALL [2, 0xCAFE, 16]` = `60 03 01 02 01 fe 95 03 01 10` (defaults only: `60 01 01 02`)
 
 | ROSETTA text | Mnemonic | SYNAPSE bytes (hex) | Size |
 |--------------|----------|---------------------|-----:|
@@ -255,29 +348,27 @@ this sequence becomes id 2, not id 1 followed by leftover instructions.
 
 #### 3. "The Round at Two" (16 B phrase; ROSETTA text 255 B)
 
-Darmok form: `LEX_CALL [3, 1, 0, 0, 1, 0.5, 1]` =
+Darmok form: `lex.call("The Round at Two", prop=1, data_reg=0, agent0=0, agent1=1, quorum=0.5, dest=1)`
+= `LEX_CALL [3, 1, 0, 0, 1, 0.5, 1]` =
 `60 07 01 03 01 01 01 00 01 00 01 01 02 00 00 00 00 00 00 e0 3f 01 01`
 
-| ROSETTA v1.1 text | Mnemonic | Operands | SYNAPSE bytes (hex) | Size |
+| ROSETTA text (canonical votes) | Mnemonic | Operands | SYNAPSE bytes (hex) | Size |
 |-------------------|----------|----------|---------------------|-----:|
 | `consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])` | `C_PROPOSE` | 1, 0, [0, 1] | `40 03 01 01 01 00 03 02 00 01` | 10 B |
 | `consensus.quorum(proposal_1, threshold=0.5)` | `C_QUORUM` | 1, 0.5 | `44 02 01 01 02 00 00 00 00 00 00 e0 3f` | 13 B |
-| `consensus.vote(proposal_1, vote=APPROVE, evidence=R0)` | `C_VOTE` | 1, 0, 0 | `41 03 01 01 01 00 01 00` | 8 B |
-| `consensus.vote(proposal_1, vote=REJECT, evidence=R0)` | `C_VOTE` | 1, 1, 0 | `41 03 01 01 01 01 01 00` | 8 B |
+| `consensus.vote(proposal=1, agent=0, vote=APPROVE)` | `C_VOTE` | 1, 0, 0 | `41 03 01 01 01 00 01 00` | 8 B |
+| `consensus.vote(proposal=1, agent=1, vote=APPROVE)` | `C_VOTE` | 1, 1, 0 | `41 03 01 01 01 01 01 00` | 8 B |
 | `R1 = consensus.commit(proposal_1)` | `C_COMMIT` | 1, 1 | `42 02 01 01 01 01` | 6 B |
 | `halt` | `X_HALT` | none | `21 00` | 2 B |
 
 The instructions total 47 B, against 23 B for the `LEX_CALL`. As frames, that is 63 B expanded
 against 39 B for the `LEX_CALL`.
 
-**Caution on the vote lines.** `idioms.rs` builds each vote as `(prop_id, agent_id, vote)`, which
-is the v1.2 VM layout: agent 0 approves, then agent 1 approves. ROSETTA v1.1 reads a vote as
-`(proposal, vote, evidence)`. The two text lines above are the only v1.1 text that compiles to
-these exact bytes. But as text they read "APPROVE, evidence R0" and "REJECT, evidence R0", which is
-not what the VM does with them. This is the same C_VOTE mismatch described in
-[../scrawl.md](../scrawl.md), and Code Cleaner flags both lines (`scrawl-vote-operand-order`).
-Until the layout is settled, the phrase "The Round at Two" says what is meant more accurately than
-any v1.1 text does.
+**The vote lines.** `idioms.rs` builds each vote as `(prop_id, agent_id, vote)`: agent 0 approves,
+then agent 1 approves. With the canonical all-named form, the text says exactly that. (Before the
+canonical form existed, the only ROSETTA v1.1 text that compiled to these bytes read "APPROVE,
+evidence R0" and "REJECT, evidence R0", which misdescribed what the VM does; see
+[C_VOTE](#c_vote-the-canonical-form-and-the-legacy-one).)
 
 ### Worked example: the same heartbeat in both forms, run on the VM
 

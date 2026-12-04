@@ -10,6 +10,18 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ## Unreleased
 
+- **SCRAWL readable forms** (ML Innovations decision, December 4, 2026; `docs/languages/scrawl/DECISIONS.md`).
+  Code Cleaner now reads two canonical text forms: the all-named vote
+  `consensus.vote(proposal=1, agent=0, vote=APPROVE)` (maps to the v1.2 VM layout `(proposal, agent, vote)`;
+  the ROSETTA v1.1 positional form is legacy and flagged) and the Darmok line `lex.call("Heartbeat at Cafe")`
+  / `lex.call(id=1)` (maps to `LEX_CALL`; ids 1-3 accepted, id 4 and unknown phrases flagged). The ROSETTA
+  compiler in the SCRAWL repository does not read these forms yet. New rules: `scrawl-vote-fields`,
+  `scrawl-vote-evidence-dropped`, `scrawl-idiom-unknown`, `scrawl-idiom-host-level`, `scrawl-idiom-param`,
+  `scrawl-idiom-form`, `scrawl-idiom-spelling`. `.scrawl` is now recognised as SCRAWL (same language as
+  `.rosetta`). The Rosetta Stone gains a "How to read this" section, the canonical vote and `lex.call` forms
+  with byte strings, and a corrected "The Round at Two" table. New examples: `examples/scrawl/readable_round.scrawl`
+  and `examples/scrawl/darmok.scrawl`.
+
 - **New language: SCRAWL** (Structured Compressed Runtime for Agent-to-Agent Workload Language), ML Innovations
   Research Lab's binary instruction set for agent-to-agent communication, created to combat latency. Code Cleaner
   reads its ROSETTA text form (`.rosetta`, `--language scrawl`) the way the ROSETTA v1.1 compiler does and checks

@@ -44,6 +44,7 @@ EXTENSION_MAP = {
     '.rs': Language.RUST,
     '.html': Language.HTML, '.htm': Language.HTML,
     '.rosetta': Language.SCRAWL,
+    '.scrawl': Language.SCRAWL,
 }
 
 
