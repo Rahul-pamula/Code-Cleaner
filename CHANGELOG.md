@@ -10,7 +10,8 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ## Unreleased
 
-Nothing yet.
+- Packaging: removed the dead `python_version < '3.10'` pins and `python_version >= '3.10'` markers from the
+  `[treesitter]` extra (Python 3.10+ is already required) and the leftover Python 3.9 notes (#5, #7; thanks @Rahul-pamula).
 
 ## v1.2.1 (November 28, 2026)
 
