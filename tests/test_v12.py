@@ -274,8 +274,8 @@ class TestTreeSitterPaths(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class TestTreeSitterIncompatibleGrammar(unittest.TestCase):
-    """An installed grammar that the binding cannot load (e.g. ABI 15 grammar with tree-sitter 0.23
-    on Python 3.9) must be skipped with a reason, and analysis must fall back instead of crashing."""
+    """An installed grammar that the binding cannot load (e.g. ABI 15 grammar with tree-sitter 0.23)
+    must be skipped with a reason, and analysis must fall back instead of crashing."""
 
     def test_incompatible_grammar_falls_back(self):
         if treesitter._ts is None:
