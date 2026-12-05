@@ -8,6 +8,11 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
 
 ---
 
+## Unreleased
+
+- Packaging: removed the dead `python_version < '3.10'` pins and `python_version >= '3.10'` markers from the
+  `[treesitter]` extra (Python 3.10+ is already required) and the leftover Python 3.9 notes (#5, #7; thanks @Rahul-pamula).
+
 ## v1.4.0 (December 4, 2026)
 
 SCRAWL users can now write, check, compile and run SCRAWL with Code Cleaner. The core still has no

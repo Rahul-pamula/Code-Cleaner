@@ -38,21 +38,15 @@ js = ["esprima>=4.0.1"]
 # full Java AST (otherwise a pattern-based Java analyzer is used)
 java = ["javalang>=0.13.0"]
 # tree-sitter ASTs for C#, C++, Go, Ruby, Rust, SQL (+ JavaScript taint tracking).
-# Python 3.9 only gets tree-sitter 0.23 (grammar ABI <= 14), so newer grammar releases are capped
-# there: tree-sitter-rust >= 0.23.3 and tree-sitter-sql >= 0.3.8 use ABI 15, and the Python 3.9
-# wheels of tree-sitter-c-sharp >= 0.23.5 fail to import. An unusable grammar is skipped at runtime
-# (pattern-based fallback) and reported by `code-cleaner version`.
+# An unusable grammar is skipped at runtime (pattern-based fallback) and reported by `code-cleaner version`.
 treesitter = [
     "tree-sitter>=0.23",
-    "tree-sitter-c-sharp>=0.23; python_version >= '3.10'",
-    "tree-sitter-c-sharp>=0.23,<=0.23.1; python_version < '3.10'",
+    "tree-sitter-c-sharp>=0.23",
     "tree-sitter-cpp>=0.23",
     "tree-sitter-go>=0.23",
     "tree-sitter-ruby>=0.23",
-    "tree-sitter-rust>=0.23; python_version >= '3.10'",
-    "tree-sitter-rust>=0.23,<=0.23.2; python_version < '3.10'",
-    "tree-sitter-sql>=0.3; python_version >= '3.10'",
-    "tree-sitter-sql>=0.3,<0.3.8; python_version < '3.10'",
+    "tree-sitter-rust>=0.23",
+    "tree-sitter-sql>=0.3",
     "tree-sitter-javascript>=0.23",
 ]
 # The OpenAI-compatible provider of the fix loop uses only the standard library (urllib);
