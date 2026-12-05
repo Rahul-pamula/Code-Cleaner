@@ -2,12 +2,12 @@ cff-version: 1.2.0
 message: "Code Cleaner was developed and created by ML Innovations Research Lab with the intention of eliminating the woes associated with garbage code. If you use Code Cleaner in your work, please cite it as below."
 title: "Code Cleaner"
 abstract: >-
-  Multi-language static analyzer (Python, JavaScript, Java, C#, C++, SQL, Go, Ruby, Rust, HTML)
+  Multi-language static analyzer (Python, JavaScript, Java, C#, C++, SQL, Go, Ruby, Rust, HTML, SCRAWL)
   with security rules, taint tracking, checks for typical AI-generated-code mistakes,
   SARIF/JSON output and an LLM fix loop.
 type: software
-version: "1.2.1"
-date-released: "2026-11-28"
+version: "1.4.0"
+date-released: "2026-12-04"
 repository-code: "https://github.com/ZodiacDog/Code-Cleaner"
 url: "https://github.com/ZodiacDog/Code-Cleaner"
 license: Apache-2.0

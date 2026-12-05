@@ -21,6 +21,7 @@ from .languages.go_analyzer import GoAnalyzer
 from .languages.ruby_analyzer import RubyAnalyzer
 from .languages.rust_analyzer import RustAnalyzer
 from .languages.html_analyzer import HTMLAnalyzer
+from .languages.scrawl_analyzer import SCRAWLAnalyzer
 
 
 _ANALYZERS = {
@@ -34,6 +35,7 @@ _ANALYZERS = {
     Language.RUBY: RubyAnalyzer,
     Language.RUST: RustAnalyzer,
     Language.HTML: HTMLAnalyzer,
+    Language.SCRAWL: SCRAWLAnalyzer,
 }
 
 
@@ -44,7 +46,7 @@ def detect_language(file_path: str) -> Optional[Language]:
 
 
 class CodeCleaner:
-    """Main Code Cleaner system supporting 10 languages
+    """Main Code Cleaner system supporting 11 languages
 
     config: None, a dict, or an AnalyzerConfig. Example:
         CodeCleaner(config={'style_rules': True})

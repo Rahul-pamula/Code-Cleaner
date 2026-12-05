@@ -31,6 +31,7 @@ CATS = {c.name: c for c in IssueCategory}
 LANG_OF_FILE = {
     'python': 'Python', 'javascript': 'JavaScript', 'java': 'Java', 'csharp': 'C#', 'cpp': 'C++',
     'sql': 'SQL', 'go': 'Go', 'ruby': 'Ruby', 'rust': 'Rust', 'html': 'HTML',
+    'scrawl': 'SCRAWL',
 }
 
 
@@ -190,6 +191,10 @@ def table_entries(path: Path, tree: ast.AST, rules):
 
 def explicit_tables(rules):
     from code_cleaner.core import ai_checks, ts_engine
+    from code_cleaner.languages import scrawl_analyzer
+    for rule, what in scrawl_analyzer.SYNTAX_RULES.items():
+        rules[rule].append({'sev': {'HIGH'}, 'cat': 'SECURITY' if rule == 'scrawl-register-bounds' else 'SYNTAX', 'msg': f"Does not compile: {what}", 'lang': 'SCRAWL',
+                            'src': 'code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)', 'kind': 'table'})
     for pat, kind, sev, rule in ai_checks.TOKEN_PATTERNS:
         rules[rule].append({'sev': {sev.name}, 'cat': 'SECURITY', 'msg': f"Hardcoded secret: {kind}", 'lang': 'all',
                             'src': 'code_cleaner/core/ai_checks.py (TOKEN_PATTERNS)', 'kind': 'table'})
