@@ -60,8 +60,8 @@ with it. Pick one:
   cargo install --locked --git https://github.com/ZodiacDog/SCRAWL-v1.1 --tag v1.4.0 --bin rosetta
   ```
 
-If you would rather not change `PATH`, point Code Cleaner at the file:
-`export CODE_CLEANER_ROSETTA=/path/to/rosetta` (Windows: `set CODE_CLEANER_ROSETTA=C:\path\rosetta.exe`).
+Code Cleaner finds `rosetta` on `PATH` only. To use a copy somewhere else for one command, put its
+folder first: `PATH=/path/to/folder:$PATH code-cleaner scrawl run hello.scrawl`.
 
 Check the setup:
 

@@ -247,8 +247,8 @@ same bytes and the same error messages; CI compares the two on hundreds of gener
 checks the result against the SCRAWL v1.4 VM. Every rule id starts with `scrawl-`;
 [rules.md](../rules.md) lists them all.
 
-**With the real compiler.** If the `rosetta` tool (1.4.0 or later) is on `PATH`, or
-`CODE_CLEANER_ROSETTA` names it, `code-cleaner analyze` also runs `rosetta check` on each SCRAWL file.
+**With the real compiler.** If the `rosetta` tool (1.4.0 or later) is on `PATH`,
+`code-cleaner analyze` also runs `rosetta check` on each SCRAWL file.
 A line it rejects that the built-in compiler accepted is reported as `scrawl-compile-error` (this
 should never happen; it guards against the two drifting apart). Without `rosetta` the analysis is the
 same and nothing is scored; the CLI prints one note, and the JSON metric `scrawl_compiler` says

@@ -34,7 +34,7 @@ third-party dependencies.
   - New metrics: `scrawl_instructions`, `scrawl_frame_bytes`, `scrawl_labels`, `scrawl_compiles`,
     `scrawl_compiler`.
 - **Optional `rosetta` integration** (`code_cleaner/languages/scrawl_toolchain.py`). If SCRAWL's
-  `rosetta` tool 1.4.0 or later is on `PATH` (or `CODE_CLEANER_ROSETTA` names it), `analyze` also runs
+  `rosetta` tool 1.4.0 or later is on `PATH`, `analyze` also runs
   `rosetta check` on each SCRAWL file and reports any line it rejects (`scrawl-compile-error`). If it
   is not installed, the analysis is unchanged, nothing is scored, and the CLI prints one note.
   `--no-scrawl-compiler` / `scrawl_compiler: off` turns it off.

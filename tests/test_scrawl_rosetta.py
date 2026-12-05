@@ -6,7 +6,7 @@ Contributor: Korg (AI assistant, Grok Bot) - SCRAWL language support
 
 Every expected byte string below was produced by the SCRAWL v1.4.0 `rosetta` binary
 (`rosetta compile`, `rosetta list`). Nothing here needs `rosetta` installed: the tool is mocked.
-TestAgainstRealRosetta runs only when `rosetta` 1.4.0+ is found ($CODE_CLEANER_ROSETTA or PATH);
+TestAgainstRealRosetta runs only when `rosetta` 1.4.0+ is on PATH;
 CI installs it in the `scrawl-rosetta` job.
 """
 
@@ -129,16 +129,14 @@ class TestToolchainMocked(unittest.TestCase):
                                  return_value=subprocess.CompletedProcess([], code, stdout, ''))
 
     def test_not_installed(self):
-        with mock.patch.dict(os.environ, {'CODE_CLEANER_ROSETTA': ''}), \
-                mock.patch.object(toolchain.shutil, 'which', return_value=None):
+        with mock.patch.object(toolchain.shutil, 'which', return_value=None):
             tc = toolchain.find_rosetta()
         self.assertFalse(tc.available)
         self.assertIn('rosetta not found', tc.describe())
         self.assertIn('cargo install', tc.describe())
 
     def test_version_gate(self):
-        with mock.patch.dict(os.environ, {'CODE_CLEANER_ROSETTA': '/x/rosetta'}), \
-                mock.patch.object(toolchain.os.path, 'isfile', return_value=True):
+        with mock.patch.object(toolchain.shutil, 'which', return_value='/x/rosetta'):
             with self._version('rosetta 1.4.0 (ROSETTA 1.4)\n'):
                 self.assertTrue(toolchain.find_rosetta(refresh=True).available)
             with self._version('rosetta 1.3.0\n'):
@@ -146,9 +144,11 @@ class TestToolchainMocked(unittest.TestCase):
             with self._version('', code=1):
                 self.assertIn('does not report a version', toolchain.find_rosetta(refresh=True).problem)
 
-    def test_a_bad_override_path(self):
-        with mock.patch.dict(os.environ, {'CODE_CLEANER_ROSETTA': os.path.join(tempfile.gettempdir(), 'no-such-rosetta')}):
-            self.assertIn('is not a file', toolchain.find_rosetta(refresh=True).problem)
+    def test_no_environment_variable_selects_the_binary(self):
+        # Only PATH is searched, so a scanned project's environment cannot choose what runs.
+        with mock.patch.dict(os.environ, {'CODE_CLEANER_ROSETTA': '/x/evil'}), \
+                mock.patch.object(toolchain.shutil, 'which', return_value=None):
+            self.assertFalse(toolchain.find_rosetta(refresh=True).available)
 
     def test_check_output_is_parsed(self):
         tc = toolchain.Toolchain('/x/rosetta', '1.4.0')
@@ -295,7 +295,7 @@ class TestRosettaRequired(unittest.TestCase):
 
 
 @unittest.skipUnless(toolchain.find_rosetta(refresh=True).available,
-                     'rosetta 1.4.0+ not installed (set CODE_CLEANER_ROSETTA or put it on PATH)')
+                     'rosetta 1.4.0+ not on PATH')
 class TestAgainstRealRosetta(unittest.TestCase):
     """The built-in compiler and the SCRAWL v1.4 rosetta binary agree, byte for byte."""
 

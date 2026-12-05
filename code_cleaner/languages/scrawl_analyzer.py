@@ -87,6 +87,38 @@ SYNTAX_RULES = {
 }
 
 
+def _classify_vote(msg, shown):
+    if msg.startswith('this vote form does not compile'):
+        return 'scrawl-vote-form', shown, "Name every field: consensus.vote(proposal=1, agent=0, vote=APPROVE)"
+    return 'scrawl-vote-fields', shown, SEE
+
+
+def _classify_lex(msg, shown):
+    if 'host-level' in msg:
+        return 'scrawl-idiom-host-level', shown, "Use the host DeltaCompressor, or one of ids 1-3"
+    if 'unknown phrase' in msg or 'unknown idiom id' in msg or 'out of range' in msg:
+        return 'scrawl-idiom-unknown', shown, "Idioms 1.0 phrases: Heartbeat at Cafe, Named Heartbeat, The Round at Two"
+    if 'parameter' in msg or msg.startswith('bad value for'):
+        return 'scrawl-idiom-param', shown, SEE
+    return 'scrawl-idiom-form', shown, 'Write lex.call("<phrase>") or lex.call(id=N)'
+
+
+def _classify_unmatched(text, shown):
+    """A line no ROSETTA form matches."""
+    first = (text.split('(')[0].split() or [''])[0]
+    if rosetta.normalize_phrase(text) in _PHRASE_IDS or first == 'LEX_CALL':
+        ident = _PHRASE_IDS.get(rosetta.normalize_phrase(text))
+        return ('scrawl-idiom-text', shown, f'Write lex.call("{isa.LEXICON[ident]}")' if ident
+                else 'Write lex.call(id=N) or the raw form LEX_CALL(N, ...)')
+    if text.startswith('for i in range('):
+        return ('scrawl-no-compile-form', shown + " (this is ROSETTA v1.1 decompiler output for X_LOOP)",
+                "Write 'loop R1: goto <label>'")
+    if rosetta._is_mnemonic_head(first) and first in rosetta.OPCODE_BYTES:
+        return ('scrawl-raw-mnemonic', shown, f"The raw form needs parentheses: {first}(operand, ...), "
+                "or use the readable form from the Rosetta Stone")
+    return 'scrawl-unknown-statement', shown, STRICT
+
+
 def classify_error(st: Dict[str, Any]):
     """(rule id, message, suggestion) for a line the ROSETTA v1.4 compiler rejects."""
     msg, text = st['error'], st['text']
@@ -102,17 +134,9 @@ def classify_error(st: Dict[str, Any]):
     if msg.startswith("unexpected text after ')'"):
         return 'scrawl-trailing-text', shown, "Remove it or make it a comment ('# ...')"
     if text.startswith('consensus.vote'):
-        if msg.startswith('this vote form does not compile'):
-            return 'scrawl-vote-form', shown, "Name every field: consensus.vote(proposal=1, agent=0, vote=APPROVE)"
-        return 'scrawl-vote-fields', shown, SEE
+        return _classify_vote(msg, shown)
     if text.startswith('lex.call'):
-        if 'host-level' in msg:
-            return 'scrawl-idiom-host-level', shown, "Use the host DeltaCompressor, or one of ids 1-3"
-        if 'unknown phrase' in msg or 'unknown idiom id' in msg or 'out of range' in msg:
-            return 'scrawl-idiom-unknown', shown, "Idioms 1.0 phrases: Heartbeat at Cafe, Named Heartbeat, The Round at Two"
-        if 'parameter' in msg or msg.startswith('bad value for'):
-            return 'scrawl-idiom-param', shown, SEE
-        return 'scrawl-idiom-form', shown, 'Write lex.call("<phrase>") or lex.call(id=N)'
+        return _classify_lex(msg, shown)
     if msg.startswith('macro '):
         return 'scrawl-macro-arity', shown, STRICT
     if msg.startswith('bad macro argument') or msg.startswith('bad raw operand'):
@@ -122,17 +146,7 @@ def classify_error(st: Dict[str, Any]):
     if msg.startswith('no ROSETTA form matches; expected'):
         return 'scrawl-bad-operand', shown, "An operand does not fit the form, or there is extra text. " + STRICT
     if msg == 'no ROSETTA form matches this line':
-        first = (text.split('(')[0].split() or [''])[0]
-        if rosetta.normalize_phrase(text) in _PHRASE_IDS or first == 'LEX_CALL':
-            ident = _PHRASE_IDS.get(rosetta.normalize_phrase(text))
-            return ('scrawl-idiom-text', shown, f'Write lex.call("{isa.LEXICON[ident]}")' if ident
-                    else 'Write lex.call(id=N) or the raw form LEX_CALL(N, ...)')
-        if text.startswith('for i in range('):
-            return ('scrawl-no-compile-form', shown + " (this is ROSETTA v1.1 decompiler output for X_LOOP)",
-                    "Write 'loop R1: goto <label>'")
-        if rosetta._is_mnemonic_head(first) and first in rosetta.OPCODE_BYTES:
-            return ('scrawl-raw-mnemonic', shown, f"The raw form needs parentheses: {first}(operand, ...), "
-                    "or use the readable form from the Rosetta Stone")
+        return _classify_unmatched(text, shown)
     return 'scrawl-unknown-statement', shown, STRICT
 
 

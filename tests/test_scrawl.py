@@ -249,7 +249,10 @@ class TestSCRAWLRules(unittest.TestCase):
     def test_every_syntax_rule_is_in_the_table(self):
         import inspect
         from code_cleaner.languages import scrawl_analyzer
-        returned = set(re.findall(r"'(scrawl-[a-z-]+)'", inspect.getsource(scrawl_analyzer.classify_error)))
+        source = ''.join(inspect.getsource(f) for f in (
+            scrawl_analyzer.classify_error, scrawl_analyzer._classify_vote, scrawl_analyzer._classify_lex,
+            scrawl_analyzer._classify_unmatched))
+        returned = set(re.findall(r"'(scrawl-[a-z-]+)'", source))
         self.assertEqual(returned, set(scrawl_analyzer.SYNTAX_RULES))
         self.assertEqual(returned, {rule for rule, _, _ in RULE_CASES} & returned)
 

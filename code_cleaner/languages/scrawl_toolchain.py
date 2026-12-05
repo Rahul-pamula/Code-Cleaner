@@ -15,7 +15,8 @@ Code Cleaner reads SCRAWL with its own pure-Python port of the ROSETTA v1.4 comp
 Nothing here is required: without `rosetta` the analysis runs exactly the same and only the
 VM run is unavailable.
 
-Where `rosetta` is looked up, in order: $CODE_CLEANER_ROSETTA (a path), then `rosetta` on PATH.
+`rosetta` is looked up on PATH only. There is deliberately no environment variable or config
+setting that names a binary to run, so nothing in a scanned project can choose what is executed.
 Install:  cargo install --git https://github.com/ZodiacDog/SCRAWL-v1.1 --tag v1.4.0 --bin rosetta
 or download a prebuilt binary from https://github.com/ZodiacDog/SCRAWL-v1.1/releases
 """
@@ -70,13 +71,9 @@ def find_rosetta(refresh: bool = False) -> Toolchain:
     """Locate `rosetta` and check that it is v1.4.0 or newer (it needs the `check` subcommand)."""
     if not refresh and 'tc' in _cache:
         return _cache['tc']
-    # The path is run as an argument list (never through a shell); it comes from the user's own
-    # environment or PATH, the same trust as any command they type.
-    path = os.environ.get('CODE_CLEANER_ROSETTA') or shutil.which('rosetta')
-    if path and not os.path.isfile(path):
-        tc = Toolchain(None, problem=f'CODE_CLEANER_ROSETTA={path} is not a file')
-    elif not path:
-        tc = Toolchain(None, problem='rosetta not found (set CODE_CLEANER_ROSETTA or put it on PATH)')
+    path = shutil.which('rosetta')       # run as an argument list, never through a shell
+    if not path:
+        tc = Toolchain(None, problem='rosetta not found on PATH')
     else:
         try:
             out = subprocess.run([path, '--version'], capture_output=True, text=True, timeout=TIMEOUT)

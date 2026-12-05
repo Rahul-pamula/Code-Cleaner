@@ -388,75 +388,86 @@ class CompileFailure(Exception):
     """A line the compiler rejects; the message matches the Rust compiler's."""
 
 
+def _scan_register(s, pos, kind):
+    tok, end = _scan_word(s, pos)
+    v = parse_reg_token(tok)
+    if v is None:
+        return None, pos
+    bank, size = BANKS[kind]
+    if v >= size:
+        raise CompileFailure(f"{tok} is outside the {bank} register bank ({bank}0-{bank}{size - 1})")
+    return v, end
+
+
+def _scan_target(s, pos):
+    tok, end = _scan_word(s, pos)
+    if tok.startswith('func_'):
+        h = tok[5:]
+        v = int(h, 16) if h and all(c in '0123456789abcdefABCDEF' for c in h) and int(h, 16) <= I64_MAX else None
+    else:
+        v = parse_int(tok)
+    return (None, pos) if v is None or v < 0 else (v, end)
+
+
+def _scan_pair(s, pos):
+    v, end = _scan_seq(s, pos, '(', ')', _agent_item)
+    return (None if v is not None and len(v) != 2 else v), end
+
+
+def _scan_bare_args(s, pos):
+    out, end = [], pos
+    while True:
+        end = _skip_ws(s, end)
+        if s.startswith(')', end):
+            return out, end
+        got, end = _reg_item(s, end)
+        if got is None:
+            return None, end
+        out.extend(got)
+        end = _skip_ws(s, end)
+        if s.startswith(',', end):
+            end += 1
+
+
+def _scan_args(s, pos):
+    if s.startswith('[', pos):
+        v, end = _scan_seq(s, pos, '[', ']', _reg_item)
+    else:
+        v, end = _scan_bare_args(s, pos)
+    if v is not None:
+        bad = next((r for r in v if r >= GENERAL_REGISTERS), None)
+        if bad is not None:
+            raise CompileFailure(f"call argument R{bad} is outside the R register bank (R0-R255)")
+    return v, end
+
+
+_SCANNERS = {
+    'INT': _scan_int, 'HEX': _scan_int, 'FLOAT': _scan_float,
+    'SNAPSHOT': lambda s, pos: _scan_prefixed(s, pos, 'snapshot_'),
+    'RESOURCE': lambda s, pos: _scan_prefixed(s, pos, 'resource_'),
+    'TARGET': _scan_target,
+    'AGENTS': lambda s, pos: _scan_seq(s, pos, '[', ']', _agent_item),
+    'DIMS': lambda s, pos: _scan_seq(s, pos, '(', ')', _int_item),
+    'RANGES': lambda s, pos: _scan_seq(s, pos, '[', ']', _range_item),
+    'PAIR': _scan_pair,
+    'ARGS': _scan_args,
+}
+
+
 def _scan_value(s: str, pos: int, kind: str):
     """(operand or None, new position, raw text). Raises CompileFailure for an out-of-bank register."""
     pos = _skip_ws(s, pos)
-    start = pos
     if kind in ('R', 'TR', 'CR'):
-        tok, end = _scan_word(s, pos)
-        v = parse_reg_token(tok)
-        if v is None:
-            return None, pos, ''
-        bank, size = BANKS[kind]
-        if v >= size:
-            raise CompileFailure(f"{tok} is outside the {bank} register bank ({bank}0-{bank}{size - 1})")
-        return v, end, tok
-    if kind in ('INT', 'HEX'):
-        v, end = _scan_int(s, pos)
-    elif kind == 'FLOAT':
-        v, end = _scan_float(s, pos)
+        v, end = _scan_register(s, pos, kind)
     elif kind in MODE_TABLES:
         v, end = _scan_mode(s, pos, MODE_TABLES[kind])
-    elif kind == 'SNAPSHOT':
-        v, end = _scan_prefixed(s, pos, 'snapshot_')
-    elif kind == 'RESOURCE':
-        v, end = _scan_prefixed(s, pos, 'resource_')
-    elif kind == 'TARGET':
-        tok, end = _scan_word(s, pos)
-        if tok.startswith('func_'):
-            h = tok[5:]
-            v = int(h, 16) if h and all(c in '0123456789abcdefABCDEF' for c in h) and int(h, 16) <= I64_MAX else None
-        else:
-            v = parse_int(tok)
-        if v is None or v < 0:
-            return None, pos, ''
-    elif kind == 'AGENTS':
-        v, end = _scan_seq(s, pos, '[', ']', _agent_item)
-    elif kind == 'DIMS':
-        v, end = _scan_seq(s, pos, '(', ')', _int_item)
-    elif kind == 'RANGES':
-        v, end = _scan_seq(s, pos, '[', ']', _range_item)
-    elif kind == 'PAIR':
-        v, end = _scan_seq(s, pos, '(', ')', _agent_item)
-        if v is not None and len(v) != 2:
-            v = None
-    elif kind == 'ARGS':
-        if s.startswith('[', pos):
-            v, end = _scan_seq(s, pos, '[', ']', _reg_item)
-        else:
-            out, ok, end = [], True, pos
-            while True:
-                end = _skip_ws(s, end)
-                if s.startswith(')', end):
-                    break
-                got, end = _reg_item(s, end)
-                if got is None:
-                    ok = False
-                    break
-                out.extend(got)
-                end = _skip_ws(s, end)
-                if s.startswith(',', end):
-                    end += 1
-            v = out if ok else None
-        if v is not None:
-            bad = next((r for r in v if r >= GENERAL_REGISTERS), None)
-            if bad is not None:
-                raise CompileFailure(f"call argument R{bad} is outside the R register bank (R0-R255)")
+    elif kind in _SCANNERS:
+        v, end = _SCANNERS[kind](s, pos)
     else:
         raise ValueError(kind)
     if v is None:
         return None, pos, ''
-    return v, end, s[start:end]
+    return v, end, s[pos:end]
 
 
 def match_template(segs, line: str):
@@ -599,10 +610,8 @@ def normalize_phrase(phrase: str) -> str:
     return ' '.join(phrase.split()).lower()
 
 
-def compile_lex(args: List[str], notes: List[str]):
-    if not args:
-        raise CompileFailure('lex.call needs a phrase or id=N')
-    first = args[0]
+def _lex_ident(first: str, notes: List[str]) -> int:
+    """The idiom id named by lex.call's first argument (a phrase in quotes, or id=N)."""
     if first.startswith('"'):
         if len(first) < 2 or not first.endswith('"'):
             raise CompileFailure('unterminated phrase string')
@@ -612,23 +621,34 @@ def compile_lex(args: List[str], notes: List[str]):
             raise CompileFailure(f'unknown phrase "{phrase}" in {LEXICON_NAME} v1')
         if phrase != isa.LEXICON[ident]:
             notes.append(f'phrase "{phrase}" matched "{isa.LEXICON[ident]}"; the lexicon spelling is canonical')
-    else:
-        named = split_named(first)
-        if named is None or named[0] != 'id':
-            raise CompileFailure("lex.call's first argument is the phrase in double quotes, or id=N")
-        ident = parse_int(named[1])
-        if ident is None:
-            raise CompileFailure(f"bad idiom id '{named[1]}'")
-        if not 0 <= ident <= 0xFFFF:
-            raise CompileFailure(f'idiom id {ident} out of range')
-    if ident in HOST_LEVEL_IDIOMS:
-        raise CompileFailure(f'"{isa.LEXICON[ident]}" (id {ident}) is a host-level idiom, not a VM program: '
-                             f'LEX_CALL {ident} traps in the VM')
-    if ident not in LEX_PARAMS:
-        raise CompileFailure(f'unknown idiom id {ident} in {LEXICON_NAME} v1')
-    spec = LEX_PARAMS[ident]
+        return ident
+    named = split_named(first)
+    if named is None or named[0] != 'id':
+        raise CompileFailure("lex.call's first argument is the phrase in double quotes, or id=N")
+    ident = parse_int(named[1])
+    if ident is None:
+        raise CompileFailure(f"bad idiom id '{named[1]}'")
+    if not 0 <= ident <= 0xFFFF:
+        raise CompileFailure(f'idiom id {ident} out of range')
+    return ident
+
+
+def _lex_value(kind: str, v: str):
+    """One idiom parameter value, or None if it does not parse."""
+    if kind in ('seed', 'int'):
+        return parse_int(v)
+    if kind == 'reg':
+        r = parse_reg_token(v)
+        return r if r is not None and r < GENERAL_REGISTERS else None
+    if kind == 'agent':
+        return _whole(v, lambda s, p: _scan_prefixed(s, p, 'agent_'))
+    return _whole(v, _scan_float)
+
+
+def _lex_params(args: List[str], spec) -> List[Any]:
+    """Named idiom parameters, in operand order (None where not given)."""
     given: List[Any] = [None] * len(spec)
-    for arg in args[1:]:
+    for arg in args:
         named = split_named(arg)
         if named is None:
             raise CompileFailure(f"idiom parameters are named (name=value), got '{arg}'")
@@ -639,19 +659,26 @@ def compile_lex(args: List[str], notes: List[str]):
                                  + ', '.join(n for n, _, _ in spec) + ')')
         if given[idx] is not None:
             raise CompileFailure(f"parameter '{k}' given twice")
-        kind = spec[idx][1]
-        if kind in ('seed', 'int'):
-            op = parse_int(v)
-        elif kind == 'reg':
-            r = parse_reg_token(v)
-            op = r if r is not None and r < GENERAL_REGISTERS else None
-        elif kind == 'agent':
-            op = _whole(v, lambda s, p: _scan_prefixed(s, p, 'agent_'))
-        else:
-            op = _whole(v, _scan_float)
+        op = _lex_value(spec[idx][1], v)
         if op is None:
             raise CompileFailure(f"bad value for '{k}': '{v}'")
         given[idx] = op
+    return given
+
+
+def compile_lex(args: List[str], notes: List[str]):
+    """lex.call(...) -> (LEX_CALL operands, idiom id). Parameters up to the last one given are
+    emitted, with the idiom's defaults filled in before it."""
+    if not args:
+        raise CompileFailure('lex.call needs a phrase or id=N')
+    ident = _lex_ident(args[0], notes)
+    if ident in HOST_LEVEL_IDIOMS:
+        raise CompileFailure(f'"{isa.LEXICON[ident]}" (id {ident}) is a host-level idiom, not a VM program: '
+                             f'LEX_CALL {ident} traps in the VM')
+    if ident not in LEX_PARAMS:
+        raise CompileFailure(f'unknown idiom id {ident} in {LEXICON_NAME} v1')
+    spec = LEX_PARAMS[ident]
+    given = _lex_params(args[1:], spec)
     ops: List[Any] = [ident]
     last = max((i for i, g in enumerate(given) if g is not None), default=-1)
     for i in range(last + 1):
@@ -688,6 +715,66 @@ def _is_mnemonic_head(head: str) -> bool:
     return bool(head) and all(c.isascii() and (c.isupper() or c.isdigit() or c == '_') for c in head)
 
 
+def _compile_macro(line: str):
+    """(macro name, instructions) for a built-in macro line, or None."""
+    for name, params in MACROS.items():
+        args = call_args(line, name)
+        if args is None:
+            continue
+        if len(args) != len(params):
+            raise CompileFailure(f"macro {name} takes {len(params)} arguments ({', '.join(params)}), "
+                                 f"got {len(args)}")
+        vals = []
+        for a in args:
+            v = parse_reg_token(a)
+            if v is None and a.startswith('func_'):
+                h = a[5:]
+                v = int(h, 16) if h and all(c in '0123456789abcdefABCDEF' for c in h) else None
+            if v is None:
+                raise CompileFailure(f"bad macro argument '{a}'")
+            vals.append(v)
+        return name, expand_macro(name, vals)
+    return None
+
+
+def _compile_raw(line: str):
+    """(mnemonic, operands) for the raw form MNEMONIC(operand, ...), or None."""
+    head, _ = _scan_word(line, 0)
+    if not (_is_mnemonic_head(head) and head in OPCODE_BYTES):
+        return None
+    args = call_args(line, head)
+    if args is None:
+        return None
+    ops = []
+    for a in args:
+        v = parse_raw_operand(a)
+        if v is None:
+            raise CompileFailure(f"bad raw operand '{a}'")
+        ops.append(v)
+    return head, ops
+
+
+def _compile_template(line: str, notes: List[str]):
+    """(mnemonic, template, why, (operands, raws)) for the first form that matches."""
+    first_err = None
+    for mn, template, why, segs in _FORMS:
+        try:
+            hit = match_template(segs, line)
+        except CompileFailure as e:
+            first_err = first_err or e
+            continue
+        if hit is not None:
+            if why:
+                notes.append(why)
+            return mn, template, why, hit
+    if first_err is not None:
+        raise first_err
+    hints = [t for _, t, _, _ in _FORMS if len(_form_key(t)) > 2 and _form_key(t) in line]
+    if hints:
+        raise CompileFailure('no ROSETTA form matches; expected ' + ' or '.join(hints))
+    raise CompileFailure('no ROSETTA form matches this line')
+
+
 def compile_statement(line: str) -> Dict[str, Any]:
     """Compile one statement (comment stripped, trimmed, labels resolved).
 
@@ -705,55 +792,18 @@ def compile_statement(line: str) -> Dict[str, Any]:
     if args is not None:
         ops, ident = compile_lex(args, notes)
         return dict(out, instructions=[('LEX_CALL', ops)], form='canonical', lex_id=ident)
-    for name, params in MACROS.items():
-        args = call_args(line, name)
-        if args is None:
-            continue
-        if len(args) != len(params):
-            raise CompileFailure(f"macro {name} takes {len(params)} arguments ({', '.join(params)}), "
-                                 f"got {len(args)}")
-        vals = []
-        for a in args:
-            v = parse_reg_token(a)
-            if v is None and a.startswith('func_'):
-                h = a[5:]
-                v = int(h, 16) if h and all(c in '0123456789abcdefABCDEF' for c in h) else None
-            if v is None:
-                raise CompileFailure(f"bad macro argument '{a}'")
-            vals.append(v)
-        return dict(out, instructions=expand_macro(name, vals), form='macro', macro=name)
+    macro = _compile_macro(line)
+    if macro is not None:
+        return dict(out, instructions=macro[1], form='macro', macro=macro[0])
     if 'tensor.einsum(' in line:
         raise CompileFailure("tensor.einsum's expr is a string, and SYNAPSE has no string operand type, so this "
                              "form cannot be encoded; write the operands raw, e.g. T_EINSUM(0, 1)")
-    head, _ = _scan_word(line, 0)
-    if _is_mnemonic_head(head) and head in OPCODE_BYTES:
-        args = call_args(line, head)
-        if args is not None:
-            ops = []
-            for a in args:
-                v = parse_raw_operand(a)
-                if v is None:
-                    raise CompileFailure(f"bad raw operand '{a}'")
-                ops.append(v)
-            return dict(out, instructions=[(head, ops)], form='raw')
-    first_err = None
-    for mn, template, why, segs in _FORMS:
-        try:
-            hit = match_template(segs, line)
-        except CompileFailure as e:
-            first_err = first_err or e
-            continue
-        if hit is not None:
-            if why:
-                notes.append(why)
-            return dict(out, instructions=[(mn, hit[0])], form='legacy' if why else 'template',
-                        template=template, raws=hit[1], dst=destinations(template))
-    if first_err is not None:
-        raise first_err
-    hints = [t for _, t, _, _ in _FORMS if len(_form_key(t)) > 2 and _form_key(t) in line]
-    if hints:
-        raise CompileFailure('no ROSETTA form matches; expected ' + ' or '.join(hints))
-    raise CompileFailure('no ROSETTA form matches this line')
+    raw = _compile_raw(line)
+    if raw is not None:
+        return dict(out, instructions=[raw], form='raw')
+    mn, template, why, hit = _compile_template(line, notes)
+    return dict(out, instructions=[(mn, hit[0])], form='legacy' if why else 'template',
+                template=template, raws=hit[1], dst=destinations(template))
 
 
 # --------------------------------------------------------------------------- labels
@@ -838,14 +888,22 @@ def source_lines(source: str) -> List[str]:
     return [ln[:-1] if ln.endswith('\r') else ln for ln in lines]
 
 
-def compile_program(source: str) -> Dict[str, Any]:
-    """Compile every line. Returns statements (one per non-blank line), labels, instructions,
-    errors [(line, text, message)], notes [(line, message)] and first_error. Unlike
-    rosetta::compile_program it keeps going after an error; `first_error` is the one error the Rust
-    compiler reports."""
+def _label_statement(st: Dict[str, Any], name: str, count: int, statements, labels: Dict[str, int]) -> None:
+    st.update(kind='label', name=name, index=count)
+    problem = label_name_problem(name)
+    first = next((s for s in statements if s['kind'] == 'label' and s['name'] == name), None)
+    if problem:
+        st['error'] = problem
+    elif first is not None:
+        st['error'] = f"label '{name}' is already defined on line {first['line']}"
+    else:
+        labels[name] = count
+
+
+def _first_pass(source: str):
+    """Statements (labels and instructions) and label indexes; targets are not resolved yet."""
     statements: List[Dict[str, Any]] = []
     labels: Dict[str, int] = {}
-    errors: List[Tuple[int, str, str]] = []
     count = 0
     for num, raw in enumerate(source_lines(source), 1):
         text = strip_comment(raw).strip()
@@ -854,25 +912,21 @@ def compile_program(source: str) -> Dict[str, Any]:
         st: Dict[str, Any] = {'line': num, 'text': text, 'raw': raw, 'error': None, 'notes': []}
         name = label_definition(text)
         if name is not None:
-            st.update(kind='label', name=name, index=count)
-            problem = label_name_problem(name)
-            first = next((s for s in statements if s['kind'] == 'label' and s['name'] == name), None)
-            if problem:
-                st['error'] = problem
-            elif first is not None:
-                st['error'] = f"label '{name}' is already defined on line {first['line']}"
-            else:
-                labels[name] = count
+            _label_statement(st, name, count, statements, labels)
             statements.append(st)
             continue
         st['kind'] = 'statement'
         try:
             st['refs'] = [r[0] for r in label_references(text)]
-            first_pass = compile_statement(resolve_labels(text, None))
-            count += len(first_pass['instructions'])
+            count += len(compile_statement(resolve_labels(text, None))['instructions'])
         except CompileFailure as e:
             st['error'] = str(e)
         statements.append(st)
+    return statements, labels
+
+
+def _second_pass(statements, labels: Dict[str, int]):
+    """Compile with labels resolved. Returns the instructions and the label names used."""
     instructions: List[Dict[str, Any]] = []
     used = set()
     for st in statements:
@@ -889,16 +943,29 @@ def compile_program(source: str) -> Dict[str, Any]:
         for n, (mn, ops) in enumerate(res['instructions']):
             instructions.append({'mnemonic': mn, 'operands': ops, 'line': st['line'], 'statement': st,
                                  'index': len(instructions), 'first': n == 0})
-    notes = []
+    return instructions, used
+
+
+def compile_program(source: str) -> Dict[str, Any]:
+    """Compile every line. Returns statements (one per non-blank line), labels, instructions,
+    errors [(line, text, message)], notes [(line, message)] and first_error. Unlike
+    rosetta::compile_program it keeps going after an error; `first_error` is the one error the Rust
+    compiler reports."""
+    statements, labels = _first_pass(source)
+    instructions, used = _second_pass(statements, labels)
+    notes: List[Tuple[int, str]] = []
+    errors: List[Tuple[int, str, str]] = []
+    first: List[Tuple[int, str, str]] = []
     for st in statements:
         if st['kind'] == 'label' and not st['error'] and st['name'] not in used:
             st['notes'] = [f"label '{st['name']}' is defined but never used"]
         notes += [(st['line'], m) for m in st.get('notes', [])]
         if st['error']:
             errors.append((st['line'], st['text'], st['error']))
-    # The Rust compiler stops at the first error of its first pass (syntax, label definitions), and
-    # reports undefined labels (second pass) only when the first pass is clean.
-    first = [e for e, st in zip(errors, [s for s in statements if s['error']]) if not st.get('second_pass')]
+            # The Rust compiler stops at the first error of its first pass (syntax, label
+            # definitions), and reports undefined labels (second pass) only when that pass is clean.
+            if not st.get('second_pass'):
+                first.append(errors[-1])
     return {'statements': statements, 'labels': labels, 'instructions': instructions, 'errors': errors,
             'notes': notes, 'first_error': (first or errors or [None])[0]}
 
