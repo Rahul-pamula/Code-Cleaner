@@ -32,10 +32,12 @@ full instructions it stands for.
 > **Canonical text forms (a readability decision).** On 2026-12-04, ML Innovations chose two
 > readable text forms for this page and for Code Cleaner: the all-named
 > `consensus.vote(proposal=1, agent=0, vote=APPROVE)` and the Darmok line `lex.call("<phrase>")`.
-> The chosen forms are described in [DECISIONS.md](DECISIONS.md). **The ROSETTA v1.3 compiler in
-> the SCRAWL repository (SCRAWL v1.3.0, `src/rosetta.rs`) reads both forms** and compiles them to
-> the byte mappings below. Those bytes were first produced by the SCRAWL v1.2 Rust encoder, and the
-> compiler's tests check that it matches them. Reference: [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md).
+> The chosen forms are described in [DECISIONS.md](DECISIONS.md). **The ROSETTA compiler in the
+> SCRAWL repository (`src/rosetta.rs`; v1.3 and later, v1.4 in SCRAWL v1.4.0) reads both forms**, and
+> so does the copy built into Code Cleaner (`code-cleaner scrawl compile`). Both compile them to the
+> byte mappings below. Those bytes were first produced by the SCRAWL v1.2 Rust encoder, and the
+> compilers' tests check that they match them. ROSETTA v1.4 also adds
+> [labels and the raw form](#labels-and-the-raw-form-rosetta-v14). Reference: [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md).
 
 The same SCRAWL instruction can be written three ways. This page lines them up, the way the
 Rosetta Stone lines up one decree in three scripts:
@@ -193,7 +195,9 @@ means the Rust VM executes it instead of trapping.
 
 This table describes ROSETTA v1.1 (operand order as the v1.1 decompiler prints it) and the v1.2 VM.
 The ROSETTA v1.3 compiler in SCRAWL v1.3.0 compiles every row except `T_EINSUM`, whose `expr` is a
-string that SYNAPSE cannot carry. It also adds `loop R1: goto N` for `X_LOOP` and a `state.watch` form.
+string that SYNAPSE cannot carry (write it in the raw form, `T_EINSUM(0, 1)`). It also adds
+`loop R1: goto N` for `X_LOOP` and a `state.watch` form, and ROSETTA v1.4 lets every `goto N` take a
+label instead of `N`.
 For three rows it puts the operands in the order the VM reads:
 
 - `S_RESTORE`: `R7 = state.restore(snapshot_1)` is `(1, 7)`.
@@ -203,7 +207,7 @@ For three rows it puts the operands in the order the VM reads:
 Its full 84-row table is in [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md).
 
 Not in the table: `LEX_CALL` (`0x60`), the SCRAWL Idioms 1.0 extension opcode. The v1.2 VM runs
-it; ROSETTA v1.1 has no text form for it, and ROSETTA v1.3 writes it `lex.call(...)`. `0x60`–`0xFF` is reserved for extensions. See the
+it; ROSETTA v1.1 has no text form for it, and ROSETTA v1.3 and later write it `lex.call(...)`. `0x60`–`0xFF` is reserved for extensions. See the
 Darmok form section below.
 
 ## C_VOTE: the canonical form and the legacy one
@@ -233,8 +237,8 @@ but the v1.2 vote layout has no slot for it, so it is not carried (Code Cleaner:
 
 | Legacy text | What the compiler / VM does | Code Cleaner |
 |-------------|------------------------------|--------------|
-| `consensus.vote(proposal_1, vote=APPROVE, evidence=R2)` | ROSETTA v1.1 compiles it to `(1, 0, 2)`; the VM reads agent 0 voting 2 (ABSTAIN) | HIGH `scrawl-vote-operand-order` |
-| `consensus.vote(proposal_1, agent=agent_0, vote=APPROVE)` | ROSETTA v1.1 has no pattern for it; the line is dropped | HIGH `scrawl-vote-form` |
+| `consensus.vote(proposal_1, vote=APPROVE, evidence=R2)` | ROSETTA v1.1 and v1.4 compile it to `(1, 0, 2)` (v1.4 with a note); the VM reads agent 0 voting 2 (ABSTAIN) | HIGH `scrawl-vote-operand-order` |
+| `consensus.vote(proposal_1, agent=agent_0, vote=APPROVE)` | ROSETTA v1.1 has no pattern for it and drops the line; ROSETTA v1.3 and later reject it ("this vote form does not compile") | HIGH `scrawl-vote-form` |
 
 To migrate a legacy line, write out all three fields: `consensus.vote(proposal=1, agent=0,
 vote=APPROVE)`.
@@ -256,7 +260,7 @@ each idiom's default parameters. Every program below was also run on the v1.2 `S
 **The readable text form: `lex.call(...)`** (chosen for readability, 2026-12-04). ROSETTA v1.1 has
 no pattern for idioms or `LEX_CALL`, and `docs/IDIOMS.md` lists the "ROSETTA text parser / compiler"
 as not in the SCRAWL repository at the time. The canonical text form below was chosen as a decision.
-The ROSETTA v1.3 compiler in SCRAWL v1.3.0 now compiles it to exactly these bytes. It uses the
+The ROSETTA compiler (v1.3 and later) now compiles it to exactly these bytes. It uses the
 dotted-call style ROSETTA already uses:
 
 | Text | Meaning | `LEX_CALL` bytes (hex) |
@@ -403,11 +407,42 @@ result in both forms when run with their default parameters:
 - `LEX_CALL` with unknown id 99 traps with "unknown idiom id 99 in SCRAWL Idioms 1.0 v1". An
   unknown id is never treated as a silent no-op.
 
+## Labels and the raw form (ROSETTA v1.4)
+
+**Labels** ([decision 8](DECISIONS.md)). `name:` alone on a line names the next instruction, and
+`goto`, `loop` and `call` take the name. The compiler replaces each name with the instruction index,
+so the bytes are the same as with numbers. Macro lines count as all the instructions they expand to.
+Below, `top` is instruction 0 and `end` is instruction 4 (`rosetta list`, SCRAWL v1.4.0):
+
+| ROSETTA text | Same as | Mnemonic | SYNAPSE bytes (hex) |
+|--------------|---------|----------|---------------------|
+| `top:` | (no instruction) | | |
+| `nop` | | `X_NOP` | `20 00` |
+| `if R1: goto top else: goto end` | `if R1: goto 0 else: goto 4` | `X_BRANCH` | `24 03 01 01 01 00 01 04` |
+| `loop R1: goto top` | `loop R1: goto 0` | `X_LOOP` | `25 02 01 01 01 00` |
+| `R2 = call top(R1)` | `R2 = call 0(R1)` | `X_CALL` | `26 03 01 00 03 01 01 01 02` |
+| `end:` | (no instruction) | | |
+| `halt` | | `X_HALT` | `21 00` |
+
+The whole program is a 43-byte frame. `rosetta decompile` turns those bytes back into the same
+program with generated labels (`L0:` and `L4:`), which compiles to the same bytes again. An
+undefined or repeated label is a compile error; an unused label is a note. A full example is
+[`examples/scrawl/countdown.rosetta`](../../../examples/scrawl/countdown.rosetta), which yields
+`[3, 2, 1, 0]` on the VM.
+
+**Raw form.** Any opcode can be written as `MNEMONIC(operand, ...)` with integers, floats and
+`[lists]`. It is the escape hatch for opcodes with no readable form, such as `T_EINSUM`:
+
+| ROSETTA text | Mnemonic | SYNAPSE bytes (hex) |
+|--------------|----------|---------------------|
+| `X_FORK(1, 2)` (same as `execution.fork(branches=1, targets=2)`) | `X_FORK` | `28 02 01 01 01 02` |
+| `T_EINSUM(0, 1)` | `T_EINSUM` | `0e 02 01 00 01 01` |
+
 ## ROSETTA macros
 
-The ROSETTA v1.1 compiler has three built-in macros. A macro line expands to several instructions
-with `expand_macro_full()`, but `compile_line()` / `compile_program()` keep only the first one
-(Code Cleaner: `scrawl-macro-truncated`).
+ROSETTA has three built-in macros. The v1.3 and later compilers (and Code Cleaner) expand a macro
+line to all of its instructions. The v1.1 compiler expanded them with `expand_macro_full()`, but
+`compile_line()` / `compile_program()` kept only the first one.
 
 | Macro | Expands to |
 |-------|------------|

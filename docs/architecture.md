@@ -12,7 +12,8 @@ source text
   ├─ 1. language: --language, or the file extension (EXTENSION_MAP in core/base.py)
   ├─ 2. parse: language parser (languages/*_parser.py)
   │        Python: ast · HTML: html.parser · JS: esprima if installed · Java: javalang if installed
-  │        SCRAWL: ROSETTA v1.1 statement reader (one statement per line, compiler forms in languages/scrawl_isa.py)
+  │        SCRAWL: built-in ROSETTA v1.4 compiler (languages/scrawl_rosetta.py, a port of SCRAWL src/rosetta.rs);
+  │                optional `rosetta check` cross-check (languages/scrawl_toolchain.py)
   │        everything else: stripped text (comments/strings removed) + brace/`end` matching
   ├─ 3. optional tree-sitter parse (core/treesitter.py) for C#, C++, Go, Ruby, Rust, SQL, and JS (taint)
   ├─ 4. five tiers (languages/*_analyzer.py): syntax, logic, performance, security, architecture

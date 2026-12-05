@@ -1,0 +1,20 @@
+# hello.scrawl: a first SCRAWL program (the Code Cleaner starter example).
+# It builds an identity baseline, checks it, and reports the result.
+#
+#   code-cleaner analyze examples/scrawl/hello.scrawl      # find problems
+#   code-cleaner scrawl compile examples/scrawl/hello.scrawl   # SYNAPSE bytes
+#   code-cleaner scrawl run examples/scrawl/hello.scrawl   # yields [1] (needs rosetta)
+#
+# SCRAWL created by M. L. McKnight / ML Innovations Research Lab.
+
+CR0 = identity.derive(seed=0xCAFE, depth=16)   # ML Identity baseline in context register CR0
+R1 = identity.verify(CR0, R0)                  # R1 = 1 when the baseline checks out
+
+if R1: goto trusted else: goto untrusted       # labels name instructions; no counting by hand
+
+untrusted:
+trap(1)                                        # stop with error code 1
+
+trusted:
+yield R1                                       # send the result back to the caller
+halt
