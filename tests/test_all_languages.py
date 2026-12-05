@@ -97,6 +97,13 @@ fn test() {
 <img src="test.jpg">
 <div onclick="alert()">Click</div>
 </html>
+''',
+
+    Language.SCRAWL: '''
+# SCRAWL (ROSETTA) program
+TR64 = tensor.fill(value=1.0)
+R2 = consensus.commit(proposal_1)
+halt
 '''
 }
 
@@ -113,11 +120,12 @@ EXPECTED = {
     Language.RUBY: ['eval'],
     Language.RUST: ['unwrap', 'unsafe'],
     Language.HTML: ['alt attribute', 'onclick'],
+    Language.SCRAWL: ['outside the TR register bank', 'commit without an identity.verify'],
 }
 
 
 def main():
-    """Run comprehensive tests on all 10 languages"""
+    """Run comprehensive tests on all supported languages"""
     cleaner = CodeCleaner()
     
     print("\n" + "="*80)
@@ -167,8 +175,8 @@ def main():
     passed = sum(1 for r in results.values() if r is not None)
     failed = len(results) - passed
     
-    print(f"\n✅ Passed: {passed}/10")
-    print(f"❌ Failed: {failed}/10")
+    print(f"\n✅ Passed: {passed}/{len(results)}")
+    print(f"❌ Failed: {failed}/{len(results)}")
     
     if failed == 0:
         print("\n🎉 ALL TESTS PASSED - CODE CLEANER IS FULLY OPERATIONAL")

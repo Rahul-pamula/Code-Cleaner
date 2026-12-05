@@ -75,6 +75,61 @@ jobs:
           path: self.sarif
           if-no-files-found: ignore
 
+  scrawl-rosetta:
+    # Code Cleaner with the real SCRAWL compiler: the differential test (built-in ROSETTA port vs the
+    # rosetta binary, byte for byte), the examples on the SCRAWL VM, and the scrawl subcommands.
+    name: SCRAWL rosetta ${{ matrix.source }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [prebuilt, cargo]
+    env:
+      SCRAWL_TAG: v1.4.0
+      CODE_CLEANER_REQUIRE_ROSETTA: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install rosetta (prebuilt release binary)
+        if: matrix.source == 'prebuilt'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="rosetta-${SCRAWL_TAG}-x86_64-unknown-linux-gnu"
+          gh release download "$SCRAWL_TAG" -R ZodiacDog/SCRAWL-v1.1 -p "$name.tar.gz" -p SHA256SUMS -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          sha256sum -c SHA256SUMS --ignore-missing
+          tar xzf "$name.tar.gz"
+          echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+
+      - name: Install rosetta (cargo, from the tag)
+        if: matrix.source == 'cargo'
+        run: cargo install --locked --git https://github.com/ZodiacDog/SCRAWL-v1.1 --tag "$SCRAWL_TAG" --bin rosetta
+
+      - name: Install Code Cleaner
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install .
+          rosetta --version
+          code-cleaner scrawl toolchain
+
+      - name: SCRAWL tests with the real compiler
+        run: python -m unittest tests.test_scrawl tests.test_scrawl_rosetta -v
+
+      - name: Check, compile and run the SCRAWL examples
+        run: |
+          code-cleaner scrawl check examples/scrawl/*.rosetta examples/scrawl/*.scrawl
+          code-cleaner scrawl compile examples/scrawl/hello.scrawl -o hello.synapse
+          code-cleaner scrawl run examples/scrawl/hello.scrawl | tee run.txt
+          grep -F "yielded: [1]" run.txt
+          code-cleaner analyze examples/scrawl --format json -o scrawl.json --fail-on none
+          python -c "import json; fs = json.load(open('scrawl.json'))['files']; bad = [f['file'] for f in fs if not f['metrics']['scrawl_compiler'].startswith('checked with rosetta')]; assert fs and not bad, bad; print(len(fs), 'SCRAWL file(s) checked with rosetta')"
+
   action:
     name: Composite action
     runs-on: ubuntu-latest

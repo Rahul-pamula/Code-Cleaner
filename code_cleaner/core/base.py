@@ -26,6 +26,7 @@ class Language(Enum):
     RUBY = "ruby"
     RUST = "rust"
     HTML = "html"
+    SCRAWL = "scrawl"
 
 
 # File extension -> Language (used by CodeCleaner.detect_language / analyze_file)
@@ -42,6 +43,8 @@ EXTENSION_MAP = {
     '.rb': Language.RUBY,
     '.rs': Language.RUST,
     '.html': Language.HTML, '.htm': Language.HTML,
+    '.rosetta': Language.SCRAWL,
+    '.scrawl': Language.SCRAWL,
 }
 
 
@@ -135,6 +138,8 @@ class AnalyzerConfig:
     project_root:  folder used to find requirements.txt / pyproject.toml / package.json
                    (default: searched upward from the analyzed file's folder).
     known_modules: extra module/package names to treat as installed.
+    scrawl_compiler: 'auto' (default) also checks SCRAWL files with the real `rosetta` compiler
+                   when it is installed; 'off' never runs it (v1.4).
     """
     style_rules: bool = False
     enabled_rules: Optional[set] = None
@@ -144,6 +149,7 @@ class AnalyzerConfig:
     ai_checks: bool = True
     project_root: Optional[str] = None
     known_modules: set = field(default_factory=set)
+    scrawl_compiler: str = 'auto'     # v1.4: 'auto' = also run `rosetta check` when installed, 'off' = never
 
     @classmethod
     def from_any(cls, config: Union[None, dict, "AnalyzerConfig"]) -> "AnalyzerConfig":
@@ -162,6 +168,7 @@ class AnalyzerConfig:
                 ai_checks=bool(config.get('ai_checks', True)),
                 project_root=config.get('project_root'),
                 known_modules=set(config.get('known_modules', ()) or ()),
+                scrawl_compiler=str(config.get('scrawl_compiler', 'auto')),
             )
         raise TypeError("config must be None, a dict, or AnalyzerConfig")
 

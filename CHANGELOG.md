@@ -15,6 +15,82 @@ Finding numbers (C1-C6, I1-I14, M1-M12) refer to the v1.0 review, [`docs/history
   that passes untrusted data into it is reported with a source, call-site and sink trace. Deeper call chains,
   cross-file calls and the other languages remain intra-procedural (see `docs/taint-tracking.md`).
 
+## v1.4.0 (December 4, 2026)
+
+SCRAWL users can now write, check, compile and run SCRAWL with Code Cleaner. The core still has no
+third-party dependencies.
+
+- **Built-in ROSETTA v1.4 compiler.** `code_cleaner/languages/scrawl_rosetta.py` is a pure-Python port
+  of the SCRAWL v1.4.0 compiler (`src/rosetta.rs`): the same 93 statement forms, the raw
+  `MNEMONIC(operands)` form, macros, the named `consensus.vote` and `lex.call` forms, labels, and the
+  SYNAPSE frame encoder with CRC-32C. It produces the same bytes and the same error messages as the
+  Rust compiler; a differential test checks this against the real `rosetta` binary in CI.
+- **The SCRAWL analyzer follows SCRAWL v1.4** instead of ROSETTA v1.1 and the v1.2 VM
+  (`docs/languages/scrawl/DECISIONS.md`, decision 9). When v1.1 and the VM disagree on operand order,
+  the VM wins, and legacy v1.1 forms are flagged (`scrawl-vote-operand-order`, `scrawl-legacy-form`).
+  `X_LOOP` (`loop R1: goto top`), `S_WATCH` and the raw form compile; `X_BRANCH` else targets are
+  honored. Every line the compiler rejects is reported with the compiler's own message.
+  - New rules: `scrawl-label-undefined`, `scrawl-label-duplicate`, `scrawl-label-name`,
+    `scrawl-label-unused`, `scrawl-legacy-form`, `scrawl-compile-error`, and the style rules
+    `scrawl-numeric-target` and `scrawl-raw-form`. `scrawl-unreachable` now follows jumps, so it also
+    finds code that every branch skips, not only code after `halt`.
+  - Removed rules, which no longer apply: `scrawl-comment-spacing` (any `#` starts a comment),
+    `scrawl-macro-truncated` (macros expand in full), `scrawl-branch-else` (the VM honors else),
+    `scrawl-call-args` (call arguments compile), `scrawl-agent-list-item` and `scrawl-register-range`
+    (now compile errors: `scrawl-bad-operand`, `scrawl-register-bounds`).
+  - New metrics: `scrawl_instructions`, `scrawl_frame_bytes`, `scrawl_labels`, `scrawl_compiles`,
+    `scrawl_compiler`.
+- **Optional `rosetta` integration** (`code_cleaner/languages/scrawl_toolchain.py`). If SCRAWL's
+  `rosetta` tool 1.4.0 or later is on `PATH`, `analyze` also runs
+  `rosetta check` on each SCRAWL file and reports any line it rejects (`scrawl-compile-error`). If it
+  is not installed, the analysis is unchanged, nothing is scored, and the CLI prints one note.
+  `--no-scrawl-compiler` / `scrawl_compiler: off` turns it off.
+- **`code-cleaner scrawl` commands:** `check FILE...` (exit 1 on a compile error), `compile FILE
+  [-o OUT]` (SYNAPSE bytes as hex, or a binary file), `run FILE` (runs on the SCRAWL VM through
+  `rosetta run`; exit 2 with install instructions if `rosetta` is missing) and `toolchain`.
+  `code-cleaner version` shows the rosetta status.
+- **Docs:** a new user guide, [Using SCRAWL with Code Cleaner](docs/languages/scrawl/USING_SCRAWL.md)
+  (install, first program, analyze, compile, run, the Rosetta Stone, Darmok idioms); `scrawl.md`,
+  the Rosetta Stone (new section: labels and the raw form), `DECISIONS.md` (decisions 8 and 9), the
+  README and `docs/rules.md` updated.
+- **Examples:** a starter program, `examples/scrawl/hello.scrawl`; `countdown.rosetta` (labels and a
+  loop) and the canonical-vote `consensus_round.rosetta` from SCRAWL v1.4.0.
+- **CI:** a new `scrawl-rosetta` job installs `rosetta` two ways (the SCRAWL v1.4.0 prebuilt release
+  binary, checked against `SHA256SUMS`, and `cargo install` from the tag) and runs the differential
+  test, the examples on the VM and the `scrawl` commands.
+- Version 1.4.0 in `pyproject.toml`, `code_cleaner/__init__.py` and `CITATION.cff`; the install and
+  GitHub Action examples pin `v1.4.0`.
+
+Earlier, unreleased: the SCRAWL docs were updated for SCRAWL v1.3.0, which added a ROSETTA compiler to
+the SCRAWL repository.
+
+## v1.3.0 (December 4, 2026)
+
+New language: SCRAWL. The core still has no third-party dependencies.
+
+- **SCRAWL readable forms** (ML Innovations decision, December 4, 2026; `docs/languages/scrawl/DECISIONS.md`).
+  Code Cleaner now reads two canonical text forms: the all-named vote
+  `consensus.vote(proposal=1, agent=0, vote=APPROVE)` (maps to the v1.2 VM layout `(proposal, agent, vote)`;
+  the ROSETTA v1.1 positional form is legacy and flagged) and the Darmok line `lex.call("Heartbeat at Cafe")`
+  / `lex.call(id=1)` (maps to `LEX_CALL`; ids 1-3 accepted, id 4 and unknown phrases flagged). The ROSETTA
+  compiler in the SCRAWL repository does not read these forms yet. New rules: `scrawl-vote-fields`,
+  `scrawl-vote-evidence-dropped`, `scrawl-idiom-unknown`, `scrawl-idiom-host-level`, `scrawl-idiom-param`,
+  `scrawl-idiom-form`, `scrawl-idiom-spelling`. `.scrawl` is now recognised as SCRAWL (same language as
+  `.rosetta`). The Rosetta Stone gains a "How to read this" section, the canonical vote and `lex.call` forms
+  with byte strings, and a corrected "The Round at Two" table. New examples: `examples/scrawl/readable_round.scrawl`
+  and `examples/scrawl/darmok.scrawl`.
+
+- **New language: SCRAWL** (Structured Compressed Runtime for Agent-to-Agent Workload Language), ML Innovations
+  Research Lab's binary instruction set for agent-to-agent communication, created to combat latency. Code Cleaner
+  reads its ROSETTA text form (`.rosetta`, `--language scrawl`) the way the ROSETTA v1.1 compiler does and checks
+  it against the SCRAWL v1.2 VM: 38 `scrawl-*` rules (31 at first, 7 added with the readable forms below) across the five tiers (dropped or rejected lines, register
+  banks and bounds, opcodes that trap, the `C_VOTE` operand order, branch targets, wire-byte waste, identity
+  verification before consensus, Idioms 1.0 phrases or `LEX_CALL` written as ROSETTA lines). New docs: `docs/languages/scrawl.md` (the language, its purpose, measured wire
+  sizes) and `docs/languages/scrawl/ROSETTA_STONE.md` (all 84 opcodes as ROSETTA text, mnemonic and SYNAPSE
+  bytes, plus the Darmok form: each SCRAWL Idioms 1.0 phrase lined up with its measured `LEX_CALL` bytes and its
+  expanded instructions). SCRAWL's three self-hosted ROSETTA programs are in `examples/scrawl/`. SCRAWL created by M. L.
+  McKnight / ML Innovations Research Lab; Code Cleaner support by Korg (AI assistant, Grok Bot).
+
 ## v1.2.1 (November 28, 2026)
 
 No analyzer changes: findings, rule ids and scores are the same as v1.2.0.

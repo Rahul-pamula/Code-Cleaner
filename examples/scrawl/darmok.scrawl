@@ -1,0 +1,4 @@
+# The Darmok form in the canonical readable text: one phrase stands for a whole sequence.
+# lex.call("Heartbeat at Cafe") is LEX_CALL (0x60) with idiom id 1; with no parameters the VM uses
+# seed=0xCAFE, depth=16 and runs: identity.derive, identity.verify, yield R1, halt.
+lex.call("Heartbeat at Cafe")

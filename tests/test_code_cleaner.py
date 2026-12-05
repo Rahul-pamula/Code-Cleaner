@@ -315,6 +315,14 @@ CLEAN = {
         </body>
         </html>
         ''',
+    L.SCRAWL: '''
+        # Identity-verified self-attention (from SCRAWL self/programs/fused_attention.rosetta)
+        CR0 = identity.derive(seed=0xF00D, depth=8)
+        R1 = identity.verify(CR0, R0)
+        TR3 = attention.self(TR0)  # TR0 is loaded by the host
+        yield R1
+        halt
+        ''',
 }
 
 # Known-bad samples: (code, [(message fragment, line, severity-or-None), ...])
@@ -438,6 +446,17 @@ BAD = {
         ''', [("alt", 3, S.MEDIUM), ("CSRF", 4, S.MEDIUM), ("javascript:", 5, S.MEDIUM),
               ("noopener", 5, S.LOW), ("onclick", 5, S.LOW), ("Unclosed <span>", 6, S.MEDIUM),
               ("lang", 1, S.MEDIUM)]),
+    L.SCRAWL: ('''
+        TR70 = tensor.fill(value=1.0)
+        CR20 = identity.derive(seed=0xCAFE, depth=16)
+        consensus.propose(proposal_1, data=R0, agents=[agent_0, agent_1])
+        consensus.vote(proposal_1, vote=APPROVE, evidence=R2)
+        R3 = consensus.commit(proposal_1)
+        I_VERIFY CR0 R0 R1
+        if R1: goto done
+        ''', [("outside the TR register bank", 1, S.HIGH), ("outside the CR register bank", 2, S.HIGH),
+              ("(proposal, agent, vote)", 4, S.HIGH), ("commit without an identity.verify", 5, S.MEDIUM),
+              ("no ROSETTA form matches", 6, S.HIGH), ("undefined label 'done'", 7, S.HIGH)]),
 }
 
 
@@ -548,6 +567,7 @@ class TestPerformance(Base):
             L.RUBY: '# m\ndef m{i}(a)\n  if a > 1\n    a\n  else\n    0\n  end\nend\n',
             L.RUST: '/// f\npub fn f{i}(a: i32) -> i32 {{\n    if a > 1 {{ return a; }}\n    0\n}}\n',
             L.HTML: '<div class="c{i}"><p>t {i}</p><img src="a.png" alt="x"></div>\n',
+            L.SCRAWL: '# step {i}\nCR0 = identity.derive(seed={i}, depth=8)\nR1 = identity.verify(CR0, R0)\nyield R1\n',
         }
         for lang, u in unit.items():
             code = ''.join(u.format(i=i) for i in range(1500))
@@ -637,6 +657,8 @@ STYLE_SAMPLES = {
     L.GO: ('package main\n\nfunc main() {\n\ttime.Sleep(1)\n}\n', 'go-sleep'),
     L.RUST: ('fn main() {\n    let v = std::env::var("X");\n    println!("{:?}", v);\n}\n', 'rs-env-var'),
     L.HTML: ('<p style="color:red">x</p>\n', 'html-inline-style'),
+    L.SCRAWL: ('# heartbeat\nCR0 = identity.derive(seed=0xCAFE, depth=16)\nR1 = identity.verify(CR0, R0)\nyield R1\n',
+               'scrawl-missing-halt'),
 }
 
 
@@ -691,7 +713,7 @@ class TestAPI(Base):
         for attr in ('line', 'severity', 'message', 'category', 'suggestion', 'cwe_id'):
             self.assertTrue(hasattr(i, attr))
         self.assertIsInstance(i.severity, IssueSeverity)
-        self.assertEqual(len(CC2().get_supported_languages()), 10)
+        self.assertEqual(len(CC2().get_supported_languages()), 11)      # 10 + SCRAWL
 
     def test_language_string_accepted(self):
         self.assertTrue(self.cc.analyze("eval(x)\n", "python").issues)

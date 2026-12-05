@@ -36,7 +36,7 @@ Python 3.10 is the oldest supported version; do not use syntax or stdlib feature
 
 ```bash
 python -m unittest discover -s tests -t .          # unit, v1.2 and repository tests
-python tests/test_all_languages.py                 # smoke test, 10 languages
+python tests/test_all_languages.py                 # smoke test, all languages
 python tests/stress_test_suite.py                  # 240 robustness checks (about 30 s)
 CODE_CLEANER_NO_TREESITTER=1 python -m unittest tests.test_v12   # fallback path
 code-cleaner analyze code_cleaner scripts --fail-on critical    # self-analysis gate used by CI

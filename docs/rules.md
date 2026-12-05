@@ -10,9 +10,9 @@ as `{...}`; where such a part ends up in the id it is shown as `*` (for example
 Severity is the severity at the report site. Taint tracking can *raise* the severity
 of a security finding on the same line; context such as literal-only arguments can lower it.
 
-**280 rule ids** in total.
+**320 rule ids** in total.
 
-## v1.2 rules (explicit ids) (28)
+## v1.2 rules (explicit ids) (63)
 
 | Rule id | Severity | Category | Language(s) | Message / description | Source |
 |---|---|---|---|---|---|
@@ -30,7 +30,42 @@ of a security finding on the same line; context such as literal-only arguments c
 | `ai-undeclared-dependency` | LOW | logic | all | Import '{mod}' is a known package but is neither installed nor declared in the project's dependencies | `code_cleaner/core/ai_checks.py:456` |
 | `ai-unreachable-code` | MEDIUM | logic | all | Unreachable code after {_dotted(st.value.func)}() · Unreachable code after endless 'while True' loop (no break) · Condition is always false - this block never runs (+1 variants) | `code_cleaner/core/ai_checks.py:701 (+3)` |
 | `ai-unused-function` | LOW | architecture | all | Function '{name}' is defined but never called in this file | `code_cleaner/core/ai_checks.py:683 (+1)` |
-| `internal-error` | INFO | syntax | all | Internal analyzer error in {name} tier: {type(e).__name__}: {e} · Internal analyzer error in v1.2 checks: {type(e).__name__}: {e} | `code_cleaner/core/base.py:334 (+1)` |
+| `internal-error` | INFO | syntax | all | Internal analyzer error in {name} tier: {type(e).__name__}: {e} · Internal analyzer error in v1.2 checks: {type(e).__name__}: {e} | `code_cleaner/core/base.py:341 (+1)` |
+| `scrawl-bad-operand` | HIGH | syntax | SCRAWL | Does not compile: an operand that does not fit the form, or a bad raw/macro operand | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-branch-target` | MEDIUM | logic | SCRAWL | {mn} target {t} is past the end of the program ({count} instructions) | `code_cleaner/languages/scrawl_analyzer.py:278` |
+| `scrawl-compile-error` | HIGH | syntax | SCRAWL | The rosetta {tc.version} compiler rejects this line: {message} | `code_cleaner/languages/scrawl_analyzer.py:180` |
+| `scrawl-idiom-form` | HIGH | syntax | SCRAWL | Does not compile: a lex.call that is not lex.call("<phrase>") or lex.call(id=N) | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-idiom-host-level` | HIGH | syntax | SCRAWL | Does not compile: lex.call of a host-level idiom (Silent Retransmit, id 4) | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-idiom-param` | HIGH | syntax | SCRAWL | Does not compile: lex.call with an unknown, repeated or bad parameter | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-idiom-spelling` | LOW | syntax | SCRAWL | Phrase differs from the lexicon spelling '{isa.LEXICON[ident]}' in case or spacing | `code_cleaner/languages/scrawl_analyzer.py:204` |
+| `scrawl-idiom-text` | HIGH | syntax | SCRAWL | Does not compile: an idiom phrase or LEX_CALL written as bare text | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-idiom-unknown` | HIGH | syntax | SCRAWL | Does not compile: lex.call of a phrase or id that is not in the Idioms 1.0 lexicon | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-label-duplicate` | HIGH | syntax | SCRAWL | Does not compile: a label is defined twice | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-label-name` | HIGH | syntax | SCRAWL | Does not compile: a label name is a keyword, a register name or not an identifier | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-label-undefined` | HIGH | syntax | SCRAWL | Does not compile: goto/loop/call names a label that is not defined | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-label-unused` | LOW | logic | SCRAWL | Label '{st['name']}' is defined but nothing jumps to it | `code_cleaner/languages/scrawl_analyzer.py:208` |
+| `scrawl-legacy-form` | HIGH | logic | SCRAWL | Legacy ROSETTA v1.1 form: it compiles, but the VM traps on its operand layout | `code_cleaner/languages/scrawl_analyzer.py:196` |
+| `scrawl-macro-arity` | HIGH | syntax | SCRAWL | Does not compile: a built-in macro called with the wrong number of arguments | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-no-compile-form` | HIGH | syntax | SCRAWL | Does not compile: tensor.einsum or the v1.1 'for i in range(' text, which have no compile form | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-nop` | LOW | performance | SCRAWL | nop adds bytes to every frame and does nothing | `code_cleaner/languages/scrawl_analyzer.py:325` |
+| `scrawl-quorum-range` | MEDIUM | logic | SCRAWL | Quorum threshold above 1.0 can never be met by the listed agents | `code_cleaner/languages/scrawl_analyzer.py:287` |
+| `scrawl-raw-mnemonic` | HIGH | syntax | SCRAWL | Does not compile: a bare mnemonic without the raw form's parentheses | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-redundant-derive` | LOW | performance | SCRAWL | Identity baseline re-derived with the same seed and depth | `code_cleaner/languages/scrawl_analyzer.py:330` |
+| `scrawl-register-bank` | MEDIUM | logic | SCRAWL | {mn} uses a {kind} register here, not {raw} | `code_cleaner/languages/scrawl_analyzer.py:225` |
+| `scrawl-register-bounds` | HIGH | security | SCRAWL | Does not compile: a register is outside its bank (R0-R255, TR0-TR63, CR0-CR15) | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-trailing-text` | HIGH | syntax | SCRAWL | Does not compile: text after the closing ')' | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-unauthenticated-commit` | MEDIUM | security | SCRAWL | Consensus commit without an identity.verify earlier in the program | `code_cleaner/languages/scrawl_analyzer.py:361` |
+| `scrawl-unknown-proposal` | LOW | logic | SCRAWL | {mn} refers to a proposal that is not proposed earlier in this program | `code_cleaner/languages/scrawl_analyzer.py:284` |
+| `scrawl-unknown-statement` | HIGH | syntax | SCRAWL | Does not compile: a line no ROSETTA form matches | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-unreachable` | LOW | logic | SCRAWL | Instructions from here never run (no jump reaches them); they still cost wire bytes | `code_cleaner/languages/scrawl_analyzer.py:255` |
+| `scrawl-verify-no-baseline` | LOW | logic | SCRAWL | identity.verify reads a context register with no identity.derive earlier in this program | `code_cleaner/languages/scrawl_analyzer.py:292` |
+| `scrawl-verify-unchecked` | LOW | security | SCRAWL | Result of identity.verify is never checked | `code_cleaner/languages/scrawl_analyzer.py:357` |
+| `scrawl-vm-trap` | MEDIUM | logic | SCRAWL | {mn} compiles but traps when it runs: {VM_NOTE} | `code_cleaner/languages/scrawl_analyzer.py:272` |
+| `scrawl-vote-evidence-dropped` | INFO | logic | SCRAWL | evidence= has no slot in the C_VOTE layout (proposal, agent, vote), so it is not carried | `code_cleaner/languages/scrawl_analyzer.py:199` |
+| `scrawl-vote-fields` | HIGH | syntax | SCRAWL | Does not compile: a named consensus.vote with a missing, repeated, unknown or bad field | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-vote-form` | HIGH | syntax | SCRAWL | Does not compile: a consensus.vote form that does not compile | `code_cleaner/languages/scrawl_analyzer.py (SYNTAX_RULES)` |
+| `scrawl-vote-operand-order` | HIGH | logic | SCRAWL | Legacy ROSETTA v1.1 vote form: it compiles to (proposal, vote, evidence), but the VM reads (proposal, agent, vote) | `code_cleaner/languages/scrawl_analyzer.py:191` |
+| `scrawl-weak-quorum` | MEDIUM | security | SCRAWL | Quorum threshold of 0 or less lets a single approval commit | `code_cleaner/languages/scrawl_analyzer.py:365` |
 | `taint-code-injection` | CRITICAL | security | Python, JS, C#, C++, Go, Ruby, Rust | Untrusted input reaches a dangerous sink: code injection (CWE-95). Fix: Never evaluate untrusted input; parse it instead | `code_cleaner/core/ts_engine.py (TAINT_KINDS)` |
 | `taint-command-injection` | CRITICAL | security | Python, JS, C#, C++, Go, Ruby, Rust | Untrusted input reaches a dangerous sink: command injection (CWE-78). Fix: Pass an argument list without a shell and validate input | `code_cleaner/core/ts_engine.py (TAINT_KINDS)` |
 | `taint-deserialization` | HIGH | security | Python, JS, C#, C++, Go, Ruby, Rust | Untrusted input reaches a dangerous sink: deserialization (CWE-502). Fix: Never deserialize untrusted data with this API | `code_cleaner/core/ts_engine.py (TAINT_KINDS)` |
@@ -45,7 +80,7 @@ of a security finding on the same line; context such as literal-only arguments c
 | `ts-parse-warning` | LOW | syntax | tree-sitter langs | Parser could not understand the code here ({desc}) - possible syntax error or unsupported macro/dialect | `code_cleaner/core/ts_rules.py:49` |
 | `ts-syntax-error` | HIGH | syntax | tree-sitter langs | Syntax error: {desc} (tree-sitter) | `code_cleaner/core/ts_rules.py:43` |
 
-## Opt-in style rules (always INFO) (67)
+## Opt-in style rules (always INFO) (72)
 
 | Rule id | Severity | Category | Language(s) | Message / description | Source |
 |---|---|---|---|---|---|
@@ -102,6 +137,11 @@ of a security finding on the same line; context such as literal-only arguments c
 | `rs-string-ops` | INFO | performance | Rust | String operations in loop - consider capacity | `code_cleaner/languages/rust_analyzer.py:144` |
 | `rs-tuple` | INFO | architecture | Rust | Large tuple type - consider struct instead | `code_cleaner/languages/rust_analyzer.py:212` |
 | `rs-with-capacity` | INFO | performance | Rust | Vec::new() followed by pushes - consider with_capacity() | `code_cleaner/languages/rust_analyzer.py:141` |
+| `scrawl-idiom-available` | INFO | performance | SCRAWL | Sequence matches the SCRAWL Idioms 1.0 '{name}' ({full} B frame, {packed} B as LEX_CALL) | `code_cleaner/languages/scrawl_analyzer.py:310` |
+| `scrawl-missing-halt` | INFO | architecture | SCRAWL | Program does not end with halt | `code_cleaner/languages/scrawl_analyzer.py:390` |
+| `scrawl-missing-header` | INFO | architecture | SCRAWL | Program has no header comment | `code_cleaner/languages/scrawl_analyzer.py:394` |
+| `scrawl-numeric-target` | INFO | architecture | SCRAWL | Jump target is an instruction number | `code_cleaner/languages/scrawl_analyzer.py:401` |
+| `scrawl-raw-form` | INFO | architecture | SCRAWL | {mn} is written in the raw form | `code_cleaner/languages/scrawl_analyzer.py:405` |
 | `sql-alias-as` | INFO | syntax | SQL | Use AS keyword for column aliases | `code_cleaner/languages/sql_analyzer.py:75` |
 | `sql-count-column` | INFO | logic | SQL | COUNT(column) excludes NULLs - use COUNT(*) to count rows | `code_cleaner/languages/sql_analyzer.py:157` |
 | `sql-cursor` | INFO | architecture | SQL | Cursor usage - consider a set-based approach | `code_cleaner/languages/sql_analyzer.py:316` |

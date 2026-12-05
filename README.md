@@ -13,11 +13,11 @@ v1.0 January 16, 2026 · v1.1 fix release · v1.2 November 2026
 ![Core dependencies: 0](https://img.shields.io/badge/core_dependencies-0-brightgreen.svg)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-### Catch the bugs AI-written code leaves behind, in 10 languages, with one command.
+### Catch the bugs AI-written code leaves behind, in 11 languages, with one command.
 
 Hallucinated imports, hardcoded API keys, `eval()` on user input, shell commands built from strings,
 bare `except:` blocks, leftover debug prints. Code Cleaner finds them in Python, JavaScript, Java, C#,
-C++, SQL, Go, Ruby, Rust and HTML, gives every file a quality score and a security grade, writes SARIF
+C++, SQL, Go, Ruby, Rust, HTML and SCRAWL, gives every file a quality score and a security grade, writes SARIF
 for GitHub code scanning, and can fail your CI build before the bad code ships. The core is pure Python
 standard library: no third-party dependencies, no account, no server, works offline.
 
@@ -102,7 +102,7 @@ function is reported as CRITICAL `taint-sql-injection`.
 Linters check style, and big SAST suites are heavy to set up for small projects. A lot of code is now
 written or pasted from LLMs, and it fails in its own ways: imports of packages that don't exist,
 `# your code here` placeholders, leaked API keys, user input passed straight to `os.system`.
-Code Cleaner targets that gap. It installs with `pip`, runs offline, covers 10 languages with one
+Code Cleaner targets that gap. It installs with `pip`, runs offline, covers 11 languages with one
 command, and gives LLMs machine-readable feedback so they can fix their own output.
 
 ## Install
@@ -111,8 +111,8 @@ Python 3.10 or newer.
 
 ```bash
 # straight from GitHub
-pip install "git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
-pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner@v1.2.1"
+pip install "git+https://github.com/ZodiacDog/Code-Cleaner@v1.4.0"
+pip install "code-cleaner[all] @ git+https://github.com/ZodiacDog/Code-Cleaner@v1.4.0"
 
 # or from a clone
 git clone https://github.com/ZodiacDog/Code-Cleaner.git
@@ -138,6 +138,7 @@ code-cleaner analyze src/ --format json -o report.json
 code-cleaner analyze src/ --format sarif -o results.sarif
 code-cleaner analyze . --exclude 'tests/*' --exclude 'vendor/*'
 code-cleaner fix examples/fixdemo/app.py --provider mock -o fixed.py    # offline demo of the fix loop
+code-cleaner scrawl check|compile|run FILE          # SCRAWL: compile check, SYNAPSE bytes, run on the VM
 ```
 
 Example (a real run on `examples/fixdemo/app.py`, a deliberately vulnerable Flask app, abbreviated):
@@ -211,7 +212,7 @@ GitHub Action (from this repository):
 
 ```yaml
 - uses: actions/checkout@v5
-- uses: ZodiacDog/Code-Cleaner@v1.2.1
+- uses: ZodiacDog/Code-Cleaner@v1.4.0
   with:
     paths: src
     fail-on: high
@@ -226,7 +227,7 @@ pre-commit (`.pre-commit-config.yaml` in your project):
 ```yaml
 repos:
   - repo: https://github.com/ZodiacDog/Code-Cleaner
-    rev: v1.2.1
+    rev: v1.4.0
     hooks:
       - id: code-cleaner          # fails on HIGH or worse; use code-cleaner-strict for MEDIUM
 ```
@@ -319,10 +320,40 @@ The CLI has the same switches: `--no-tree-sitter`, `--no-taint`, `--no-ai-checks
 | Rust | `.rs` | tree-sitter | pattern-based | tree-sitter engine or line-based |
 | SQL | `.sql` | tree-sitter | statement splitter | n/a |
 | HTML | `.html` `.htm` | stdlib `html.parser` (always) | - | - |
+| SCRAWL (ROSETTA text) | `.rosetta`, `.scrawl` | built-in ROSETTA v1.4 compiler (always) | - | `rosetta` 1.4.0+ (cross-check, run) |
 
 "Pattern-based" means stripped text (comments and strings removed), brace/`end` matching and anchored
 regexes. It is what v1.1 used and still works with no dependencies, but it is less precise. See
 [docs/architecture.md](docs/architecture.md) and [docs/adding-a-language.md](docs/adding-a-language.md).
+
+**SCRAWL** (Structured Compressed Runtime for Agent-to-Agent Workload Language) is ML Innovations
+Research Lab's binary instruction set for agent-to-agent communication, created to combat latency:
+agents exchange compact SYNAPSE frames (75-85% smaller than the equivalent JSON in SCRAWL's own
+measurements) and execute them instead of parsing text. Code Cleaner checks SCRAWL source in its
+readable ROSETTA form against the ROSETTA v1.4 compiler and the SCRAWL v1.4 VM, using its own
+pure-Python copy of that compiler, and it can compile and run SCRAWL too:
+
+```bash
+code-cleaner analyze examples/scrawl/hello.scrawl          # find problems
+code-cleaner scrawl compile examples/scrawl/hello.scrawl   # SYNAPSE bytes (built in, no extra install)
+code-cleaner scrawl run examples/scrawl/hello.scrawl       # run on the SCRAWL VM (needs the rosetta tool)
+```
+
+**Start here: [Using SCRAWL with Code Cleaner](docs/languages/scrawl/USING_SCRAWL.md)** (install,
+first program, analyze, compile, run, the Rosetta Stone, Darmok idioms). Running needs SCRAWL's
+`rosetta` tool: a prebuilt binary from the [SCRAWL releases](https://github.com/ZodiacDog/SCRAWL-v1.1/releases)
+or `cargo install --git https://github.com/ZodiacDog/SCRAWL-v1.1 --tag v1.4.0 --bin rosetta`. When it is
+installed, `analyze` also double-checks each SCRAWL file with it; when it is not, nothing else changes. See
+[docs/languages/scrawl.md](docs/languages/scrawl.md), the
+[SCRAWL Rosetta Stone](docs/languages/scrawl/ROSETTA_STONE.md) (full SCRAWL and its Darmok idiom form) and [examples/scrawl/](examples/scrawl/).
+The readable text forms Code Cleaner treats as canonical (`consensus.vote(proposal=1, agent=0, vote=APPROVE)`
+and `lex.call("Heartbeat at Cafe")`) are explained in [docs/languages/scrawl/DECISIONS.md](docs/languages/scrawl/DECISIONS.md);
+the ROSETTA compiler in the SCRAWL repository compiles them, along with labels (`name:` and `goto name`,
+new in SCRAWL v1.4.0; [docs/ROSETTA.md](https://github.com/ZodiacDog/SCRAWL-v1.1/blob/main/docs/ROSETTA.md)).
+
+**SCRAWL-first Code Cleaner:** [Code-Cleaner-SCRAWL](https://github.com/ZodiacDog/Code-Cleaner-SCRAWL) is the
+design-stage home of a version of Code Cleaner whose source is written in SCRAWL itself (translated out to
+Rust and Python, not the other way around). It has plans only: nothing in it runs yet.
 
 ## Scoring
 
@@ -352,6 +383,9 @@ Worked examples in [docs/scoring.md](docs/scoring.md).
 - The OpenAI-compatible provider is tested offline only: unit tests with a stubbed HTTP layer, and an
   end-to-end CLI run against a local fake OpenAI-compatible server. It was not run against a hosted LLM.
   LLM output quality depends on the model; always review fixes.
+- SCRAWL support checks ROSETTA text only (not SYNAPSE binary frames or host-API instruction lists),
+  and follows the ROSETTA v1.4 compiler and the SCRAWL v1.4 VM; other SCRAWL versions may differ.
+  Running SCRAWL programs needs the separate `rosetta` tool.
 - Not a replacement for a full SAST suite, a type checker or code review.
 
 ## Roadmap
@@ -394,8 +428,10 @@ people find it.
 | [docs/fix-loop.md](docs/fix-loop.md) | Fix loop and LLM provider configuration |
 | [docs/integrations.md](docs/integrations.md) | CI, GitHub code scanning, GitHub Action, pre-commit |
 | [docs/adding-a-language.md](docs/adding-a-language.md) | How to add a language |
+| [docs/languages/scrawl/USING_SCRAWL.md](docs/languages/scrawl/USING_SCRAWL.md) | Using SCRAWL with Code Cleaner: install, first program, analyze, compile, run |
+| [docs/languages/scrawl.md](docs/languages/scrawl.md) | SCRAWL: the language, its purpose, and its Rosetta Stone |
 | [docs/test-results.md](docs/test-results.md) | Test results and benchmarks from real runs |
-| [examples/](examples/) | The before/after demo and the fix-loop demo app |
+| [examples/](examples/) | The before/after demo, the fix-loop demo app and the SCRAWL example programs |
 | [docs/history/](docs/history/) | v1.0 project logs and the v1.0 review |
 
 ## Development
@@ -403,7 +439,7 @@ people find it.
 ```bash
 pip install -e ".[all]"
 python -m unittest discover -s tests -t . -v      # unit + repository tests
-python tests/test_all_languages.py                # smoke test, 10 languages
+python tests/test_all_languages.py                # smoke test, all 11 languages
 python tests/stress_test_suite.py                 # 240 robustness checks
 python tests/benchmark.py                         # timings
 python scripts/gen_rules_doc.py                   # regenerate docs/rules.md after changing rules
@@ -414,7 +450,9 @@ Security reports: [SECURITY.md](SECURITY.md) (email, not public issues).
 ## Credits
 
 - **Michael L. McKnight / ML Innovations Research Lab**: creator and primary author.
-- **Korg** (AI assistant, Grok Bot): contributor (code review, bug fixes, v1.1/v1.2 engineering, repository and launch work).
+- **Korg** (AI assistant, Grok Bot): contributor (code review, bug fixes, v1.1/v1.2 engineering, repository and launch work,
+  SCRAWL language support).
+- **SCRAWL** was created by Michael L. McKnight / ML Innovations Research Lab.
 
 See [AUTHORS.md](AUTHORS.md). To cite Code Cleaner, use [CITATION.cff](CITATION.cff)
 (GitHub shows a "Cite this repository" button for it).
